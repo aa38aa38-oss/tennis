@@ -16,6 +16,10 @@
   const ART = window.ART || {}, IMG = {};
   for (const id in ART) for (const k in ART[id]) if (k !== 'ult') { const i = new Image(); i.src = ART[id][k].src; IMG[id + k] = i; }
 
+  // top:圖中地面開始的高度比例,用來對齊球場後緣
+  const CART = window.COURT_ART || {}, CIMG = {}, TOP = { farm: .205, market: .23, oven: .2 };
+  for (const k in CART) { CIMG[k] = new Image(); CIMG[k].onload = () => { if (window.__game) window.__game.view.bg = null; }; CIMG[k].src = CART[k]; }
+
   // 原點在腳底,高度約 100
   function doodle(c, id, back, sw) {
     const [body, neck, comb, acc] = COL[id], [w, hs] = SHAPE[id];
@@ -79,6 +83,8 @@
     line(c, x1, z1, x2, z2, w) { const n = [x2 - x1, z2 - z1], l = Math.hypot(...n), a = -n[1] / l * w / 2, b = n[0] / l * w / 2; this.poly(c, [[x1 + a, z1 + b], [x2 + a, z2 + b], [x2 - a, z2 - b], [x1 - a, z1 - b]], '#fff8e7'); }
     court() {
       const e = document.createElement('canvas'); e.width = this.cv.width; e.height = this.cv.height; const c = e.getContext('2d'), T = THEMES[this.theme]; c.scale(this.d, this.d);
+      const pic = CIMG[this.theme], ok = pic && pic.complete && pic.naturalWidth;
+      if (ok) { const iw = pic.naturalWidth, ih = pic.naturalHeight, k = TOP[this.theme], y = this.pj(0, 0, 14.8).y; c.drawImage(pic, 0, 0, iw, ih * k, 0, 0, this.W, y + 1); c.drawImage(pic, 0, ih * k, iw, ih * (1 - k), 0, y, this.W, this.H - y); this.lines(c); this.bg = e; return; }
       c.fillStyle = T.out; c.fillRect(0, 0, this.W, this.H);
       for (let z = -22; z < 17; z += 4) this.poly(c, [[-20, z], [20, z], [20, z + 2], [-20, z + 2]], T.out2);
       const hy = this.pj(0, 0, 16.5).y; c.fillStyle = T.sky; c.fillRect(0, 0, this.W, hy);
@@ -95,8 +101,10 @@
       }
       c.fillStyle = INK; c.fillRect(0, hy - 2, this.W, 5);
       this.poly(c, [[-5.7, -14.6], [5.7, -14.6], [5.7, 14.6], [-5.7, 14.6]], T.in2); this.poly(c, [[-HW, -HL], [HW, -HL], [HW, HL], [-HW, HL]], T.court);
+      this.lines(c); this.bg = e;
+    }
+    lines(c) {
       const w = .13; for (const s of [-1, 1]) { this.line(c, -HW, s * HL, HW, s * HL, w * 1.5); this.line(c, s * HW, -HL, s * HW, HL, w); this.line(c, -HW, s * 6.4, HW, s * 6.4, w); } this.line(c, 0, -6.4, 0, 6.4, w);
-      this.bg = e;
     }
     add(o) { this.fx.push(Object.assign({ t: 0, life: .5 }, o)); }
     burst(x, y, z, col, n) { for (let i = 0; i < n; i++) this.add({ k: 'p', x, y, z, vx: (Math.random() - .5) * 9, vy: Math.random() * 7, vz: (Math.random() - .5) * 9, col, life: .35 + Math.random() * .3, r: .1 + Math.random() * .13 }); }
@@ -145,7 +153,7 @@
       c.fill(); c.stroke();
     }
     player(c, m, p) {
-      const q = this.pj(p.x, 0, p.z), h = q.s * (p.side ? 3.15 : 3.3) * ({ chick: .82, fat: 1.1, muscle: 1.08 }[p.id] || 1), run = Math.min(1, Math.abs(p.vx) / 4);
+      const q = this.pj(p.x, 0, p.z), h = q.s * (p.side ? 3.15 : 3.3) * ({ chick: .74, egg: .97, turkey: 1.05, roast: 1.05, muscle: 1.18, fat: 1.24 }[p.id] || 1), run = Math.min(1, Math.abs(p.vx) / 4);
       const air = p.air > 0 ? Math.sin(Math.PI * (1 - p.air / .85)) * h * .7 : 0;
       c.fillStyle = 'rgba(20,8,4,.38)'; c.beginPath(); c.ellipse(q.x, q.y, h * .27, h * .1, 0, 0, TAU); c.fill();
       if (p.armed) { c.strokeStyle = '#ffc531'; c.lineWidth = 6; c.beginPath(); c.ellipse(q.x, q.y, h * (.36 + Math.sin(this.t * 14) * .04), h * .15, 0, 0, TAU); c.stroke(); }

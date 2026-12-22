@@ -6,7 +6,7 @@
   const view = new View(cv);
 
   /* ---------- 存檔 ---------- */
-  let save = { stage: 0, last: 'rooster', cups: 0, mute: false };
+  let save = { stage: 0, last: 'rooster', cups: 0, mute: false, music: true };
   try { Object.assign(save, JSON.parse(localStorage.getItem('wildchicken') || '{}')); } catch (e) { }
   const store = () => { try { localStorage.setItem('wildchicken', JSON.stringify(save)); } catch (e) { } };
 
@@ -30,8 +30,8 @@
   ];
 
   /* ---------- 音效 ---------- */
-  let ac;
-  const wake = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { } };
+  let ac; Music.enable(save.music);
+  const wake = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); Music.start(ac); } catch (e) { } };
   function tone(f, f2, d, type, v, at) { if (!ac || save.mute) return; const t = ac.currentTime + (at || 0), o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'square'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d); g.gain.setValueAtTime(v || .12, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); }
   const SFX = {
     hit: q => { tone(q > .9 ? 420 : 260, 90, .12, 'triangle', .35); if (q >= .95) tone(1200, 1900, .16, 'square', .06, .02); }, bounce: () => tone(170, 80, .07, 'sine', .25),
@@ -47,8 +47,9 @@
   // c: { me, op, ai, th, win(), lose(), quit() }
   function startMatch(c) {
     ctx = c; save.last = c.me; store(); view.theme = c.th; view.resize(); view.fx = []; view.trail = [];
+    for (const i of [c.me, c.op]) if (ART[i] && ART[i].ult) new Image().src = ART[i].ult;
     m = new Match({ ids: [c.me, c.op], ai: [null, c.ai] }); input = null; ui.replaceChildren(); hud.hidden = false; cut.hidden = true;
-    $('#n0').textContent = CHARS[c.me].name; $('#n1').textContent = CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; say('開打!', HINTS[m.server]);
+    $('#n0').textContent = CHARS[c.me].name; $('#n1').textContent = CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; Music.play('match'); Music.level(1); say('開打!', HINTS[m.server]);
   }
   const P = ['0', '15', '30', '40'];
   function hudUp() { for (const i of [0, 1]) { $('#p' + i).textContent = P[m.pts[i]]; $('#g' + i).textContent = '●'.repeat(m.games[i]) + '○'.repeat(Math.max(0, m.need - m.games[i])); $('#m' + i).style.width = m.p[i].meter + '%'; } const u = $('#ult'), p = m.p[0]; u.className = p.armed ? 'armed' : p.meter >= 100 ? 'ready' : ''; }
@@ -62,15 +63,15 @@
       }
       if (e.t === 'bounce') { SFX.bounce(); view.burst(e.x, .1, e.z, '#f6d7a5', 6); }
       if (e.t === 'eggbreak') { view.burst(e.x, .1, e.z, '#ffc531', 10); view.text(e.x, e.z, '假的!', '#fff3d6'); }
-      if (e.t === 'ult') showCut(e.id);
+      if (e.t === 'ult') { showCut(e.id); Music.ult(); }
       if (e.t === 'quake') { view.shake = 26; SFX.boom(); }
       if (e.t === 'knock') { view.text(p.x, p.z, '轟退!', '#6fd3ff'); view.shake = 12; }
       if (e.t === 'whiff') view.text(p.x, p.z, '揮空', '#ffb3a8');
       if (e.t === 'early' && e.side === 0) view.text(p.x, p.z, '太早', '#ffb3a8');
       if (e.t === 'dive') view.text(p.x, p.z, '撲救!', '#ffc531');
       if (e.t === 'chicksave') { SFX.cluck(); view.text(e.x, e.z, '嘰!救到了', '#ffd93b'); }
-      if (e.t === 'point') { (e.side === 0 ? SFX.win : SFX.lose)(); say(e.match ? (e.side === 0 ? '勝利!' : '落敗…') : e.game ? (e.side === 0 ? '拿下一局' : '丟掉一局') : e.why === 'out' ? '出界!' : e.side === 0 ? '得分!' : '失分', e.golden ? '40 平,下一球決勝' : ''); }
-      if (e.t === 'over') { running = false; hud.hidden = true; const c = ctx; if (e.side === 0) SFX.crow(); (e.side === 0 ? c.win : c.lose)(); }
+      if (e.t === 'point') { (e.side === 0 ? SFX.win : SFX.lose)(); say(e.match ? (e.side === 0 ? '勝利!' : '落敗…') : e.game ? (e.side === 0 ? '拿下一局' : '丟掉一局') : e.why === 'out' ? '出界!' : e.side === 0 ? '得分!' : '失分', e.golden ? '40 平,下一球決勝' : ''); if (!e.match) Music.play(e.golden || [0, 1].some(i => m.pts[i] === 3 && m.games[i] === m.need - 1) ? 'clutch' : 'match'); }
+      if (e.t === 'over') { running = false; Music.play('menu'); hud.hidden = true; const c = ctx; if (e.side === 0) SFX.crow(); (e.side === 0 ? c.win : c.lose)(); }
     }
     m.ev.length = 0;
   }
@@ -107,8 +108,8 @@
   addEventListener('keydown', e => { if (!running || e.repeat) return; keys[e.key] = 1; if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); wake(); m.swipe(0, keys.ArrowLeft ? -.8 : keys.ArrowRight ? .8 : 0); } if (e.key === 'x' || e.key === 'Enter') fire(e); });
   addEventListener('keyup', e => { delete keys[e.key]; });
   setInterval(() => { if (running && m.state === 'rally' && !input && (keys.ArrowLeft || keys.ArrowRight)) m.p[0].tx = m.p[0].x + (keys.ArrowLeft ? -1 : 1); }, 30);
-  addEventListener('resize', () => view.resize());
-  document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(); });
+  addEventListener('resize', () => { view.resize(); if (m && !running) view.draw(m, 0); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(); if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 
   /* ---------- 畫面 ---------- */
   let acts = {};
@@ -118,9 +119,9 @@
   const img = id => `<img src="${portrait(id)}" alt="${CHARS[id].name}">`;
 
   function pause() {
-    if (!running) return; running = false; input = null;
-    screen('dim', `<h2>暫停中</h2>${btn('go', '繼續比賽', 'gold mid')}${btn('mute', save.mute ? '開啟音效' : '關閉音效', 'sub mid')}${btn('quit', '放棄這場', 'sub mid')}`, {
-      go: () => { ui.replaceChildren(); running = true; }, mute: () => { save.mute = !save.mute; store(); running = true; pause(); }, quit: () => { hud.hidden = true; cut.hidden = true; ctx.quit(); } });
+    if (!running) return; running = false; input = null; Music.level(.35);
+    screen('dim', `<h2>暫停中</h2>${btn('go', '繼續比賽', 'gold mid')}<div class="row">${btn('music', save.music ? '關閉音樂' : '開啟音樂', 'sub mid')}${btn('mute', save.mute ? '開啟音效' : '關閉音效', 'sub mid')}</div>${btn('quit', '放棄這場', 'sub mid')}`, {
+      go: () => { ui.replaceChildren(); running = true; Music.level(1); }, music: () => { save.music = !save.music; store(); Music.enable(save.music); running = true; pause(); }, mute: () => { save.mute = !save.mute; store(); running = true; pause(); }, quit: () => { hud.hidden = true; cut.hidden = true; Music.play('menu'); Music.level(1); ctx.quit(); } });
   }
   function title() {
     const done = save.stage >= STAGES.length;

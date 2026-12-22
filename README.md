@@ -6,5 +6,6 @@
 
 - 操作:左右拖曳跑位,外圈縮到內圈時往上滑擊球,能量集滿後按右下角放大絕。
 - 本機執行:`python -m http.server 8765`,打開 http://localhost:8765
-- 美術:Gemini 原圖放在 `art_src/`,執行 `python tools/prep.py` 轉成 `assets/`。
+- 美術:Gemini 原圖分類放在 `art_src/`(角色動作表、大絕特寫、劇情圖卡、球場),執行 `python tools/prep.py` 轉成 `assets/`。
+- 配樂:`music.js` 即時合成,沒有音檔。
 - 平衡模擬:`node tools/sim.js`
