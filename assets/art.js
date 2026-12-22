@@ -1,0 +1,2 @@
+window.ART={"rooster": {"fi": {"src": "assets/rooster_fi.webp", "w": 388, "h": 429, "ax": 219.0}, "fs": {"src": "assets/rooster_fs.webp", "w": 379, "h": 424, "ax": 171.0}, "bi": {"src": "assets/rooster_bi.webp", "w": 329, "h": 432, "ax": 109.0}, "bs": {"src": "assets/rooster_bs.webp", "w": 396, "h": 420, "ax": 151.5}, "ult": "assets/rooster_ult.webp"}};
+window.STORY_ART={"story1": "assets/story1.webp", "story2": "assets/story2.webp", "story3": "assets/story3.webp", "story4": "assets/story4.webp", "story5": "assets/story5.webp"};

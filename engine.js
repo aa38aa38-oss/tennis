@@ -1,0 +1,248 @@
+// 比賽核心:物理、計分、大絕、電腦對手。不碰畫面,可在 node 直接模擬。
+// 座標(公尺):x 左右、y 高度、z 前後。side 0 = 玩家(z<0,畫面下方),side 1 = 對手(z>0)。
+(function (root) {
+  'use strict';
+  const G = 14, HW = 4.1, HL = 11.9, NET = 1.0, R = 0.12, BACK = 12.6;
+
+  const CHARS = {
+    rooster: { name: '公雞', role: '均衡主角', spd: 6.2, pow: .58, ctl: .60, reach: 1.25, ult: '破曉啼鳴', desc: '啼聲震暈對手,打出日出火球', tip: '被震暈時狂點螢幕可以提早醒來' },
+    hen:     { name: '老母雞', role: '控球防守', spd: 6.1, pow: .45, ctl: .95, reach: 1.45, ult: '阿嬤碎念', desc: '碎念滿天飛,對手變超慢', tip: '打出「完美」就能擺脫碎念' },
+    egg:     { name: '蛋雞', role: '技巧欺敵', spd: 6.3, pow: .45, ctl: .80, reach: 1.25, ult: '連環蛋', desc: '同時飛出三顆,只有一顆是真球', tip: '真球才有影子' },
+    turkey:  { name: '火雞', role: '變化球', spd: 6.3, pow: .70, ctl: .60, reach: 1.45, ult: '烈焰開屏', desc: '尾羽遮住視線,球從火裡竄出', tip: '看地上的影子判斷落點' },
+    chick:   { name: '小雞', role: '極速、力量弱', spd: 7.3, pow: .15, ctl: .60, reach: 1.00, ult: '嘰嘰大軍', desc: '小雞鋪滿後場,自動救三球', tip: '牠們回球很軟,連續進攻就對了' },
+    fried:   { name: '炸雞', role: '快攻手', spd: 7.2, pow: .75, ctl: .45, reach: 1.25, ult: '熱油地獄', desc: '對方場地變油鍋,跑動打滑', tip: '提早移動、小幅修正' },
+    roast:   { name: '烤雞', role: '旋轉球', spd: 6.5, pow: .68, ctl: .70, reach: 1.40, ult: '旋風烤爐', desc: '超大弧度的燙手球', tip: '落地後會反向轉彎' },
+    muscle:  { name: '肌肉雞', role: '力量、偏慢', spd: 5.6, pow: 1.0, ctl: .50, reach: 1.45, ult: '蛋白質重砲', desc: '硬接會被連人帶拍轟退', tip: '用「完美」時機就能擋下' },
+    fat:     { name: '暴肥雞', role: '範圍大、最慢', spd: 4.5, pow: .85, ctl: .50, reach: 1.80, ult: '泰山壓頂', desc: '落地引發地震,把對手彈上天', tip: '先站好位,在空中一樣能揮拍' },
+  };
+
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const dirOf = s => s === 0 ? 1 : -1;
+
+  function ballStep(b, dt) {
+    b.vx += b.ax * dt; b.vy -= G * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+    if (b.y <= R && b.vy < 0) {
+      b.y = R; b.vy *= -.75; b.vx *= .8; b.vz *= .72; b.ax *= -1.1; b.bounces++;
+      return true;
+    }
+    return false;
+  }
+
+  // 預測接球點:落地一次之後,球到底線後方或開始下墜的那一刻
+  function predict(b, now) {
+    const p = { ...b }, dt = 1 / 120; let t = 0, lx = 0, lz = 0;
+    while (t < 5) {
+      const bounced = ballStep(p, dt); t += dt;
+      if (bounced && p.bounces === 1) { lx = p.x; lz = p.z; }
+      if (p.bounces >= 1 && (Math.abs(p.z) >= BACK || (p.vy < 0 && p.y < 1.1) || p.bounces > 1)) break;
+    }
+    return { x: p.x, y: p.y, z: p.z, t: now + t, lx, lz, out: Math.abs(lx) > HW + R || Math.abs(lz) > HL + R };
+  }
+
+  function launch(b, tx, tz, speed) {
+    const dist = Math.hypot(tx - b.x, tz - b.z);
+    let T = dist / speed, vy = 0;
+    for (let i = 0; i < 80; i++) {
+      vy = (G * T * T / 2 - b.y) / T;
+      const tn = T * Math.abs(b.z) / Math.abs(tz - b.z);
+      if (b.y + vy * tn - G * tn * tn / 2 > NET + .3) break;
+      T *= 1.03;
+    }
+    b.vx = (tx - b.x) / T - b.ax * T / 2; b.vy = vy; b.vz = (tz - b.z) / T; b.bounces = 0;
+  }
+
+  class Match {
+    // opts: { ids:[我方,對手], ai:[null 或 0~1, 0~1], rng, gamesToWin }
+    constructor(o) {
+      this.rng = o.rng || Math.random; this.need = o.gamesToWin || 2;
+      this.now = 0; this.ev = []; this.freeze = 0;
+      this.p = [0, 1].map(s => ({
+        side: s, id: o.ids[s], c: CHARS[o.ids[s]], ai: o.ai[s], x: 0, z: -dirOf(s) * 12.3, vx: 0, tx: 0,
+        meter: 0, armed: false, swing: null, cool: 0, stun: 0, slow: 0, oil: 0, air: 0, blind: 0, weak: 0, chicks: 0,
+        anim: 0, aiDelay: 0, aiErr: 0, aiMiss: false, perfects: 0, winners: 0,
+      }));
+      this.pts = [0, 0]; this.games = [0, 0]; this.server = this.rng() < .5 ? 0 : 1; this.winner = -1;
+      this.rally = 0; this.longest = 0; this.startServe();
+    }
+    rnd(a, b) { return a + (b - a) * this.rng(); }
+    emit(t, d) { this.ev.push(Object.assign({ t }, d)); }
+
+    startServe() {
+      this.state = 'serve'; this.st = 0; this.decoys = []; this.pred = null; this.rally = 0;
+      const right = (this.pts[0] + this.pts[1]) % 2 === 0;
+      for (const p of this.p) {
+        const sgn = (p.side === 0 ? 1 : -1) * (right ? 1 : -1);
+        p.x = p.tx = sgn * (p.side === this.server ? 1.2 : 2.2); p.z = -dirOf(p.side) * 12.3; p.vx = 0;
+        p.swing = null; p.cool = p.stun = p.slow = p.oil = p.air = p.blind = p.weak = p.chicks = 0;
+      }
+      const s = this.p[this.server]; this.serveSign = -Math.sign(s.x);
+      this.ball = { x: s.x + .5 * dirOf(s.side), y: 1.1, z: s.z + .4 * dirOf(s.side), vx: 0, vy: 0, vz: 0, ax: 0, last: s.side, bounces: 0, fx: '', heavy: false };
+    }
+    gauge() { return Math.abs(Math.sin(this.st * 2.6)); }
+
+    // 玩家輸入
+    swipe(side, aim) {
+      const p = this.p[side]; aim = clamp(aim, -1, 1);
+      if (this.freeze > 0) return;
+      if (this.state === 'serve') { if (this.server === side && this.st > .35) this.serve(aim, this.gauge()); return; }
+      if (this.state !== 'rally' || p.cool > 0 || p.swing) return;
+      if (p.stun > 0) { this.tap(side); return; }
+      p.anim = .32;
+      if (!this.pred || this.ball.last === side) { p.cool = .2; return; }
+      const tc = this.pred.t - this.now;
+      if (tc > .45) { p.cool = .22; this.emit('early', { side }); return; }
+      const win = .07 + .05 * p.c.ctl, a = Math.abs(tc);
+      const q = a <= win ? 1 : clamp(.85 - (a - win) * 2, .15, .85);
+      p.swing = { at: Math.max(this.now, this.pred.t), aim, q };
+    }
+    tap(side) { const p = this.p[side]; if (p.stun > 0) p.stun = Math.max(0, p.stun - .1); }
+    useUlt(side) {
+      const p = this.p[side];
+      if (p.meter < 100 || p.armed || this.state !== 'rally' || this.freeze > 0) return false;
+      p.meter = 0; p.armed = true; this.freeze = 1.5; this.emit('ult', { side, id: p.id }); return true;
+    }
+
+    serve(aim, q) {
+      const p = this.p[this.server], b = this.ball; b.y = 2.6; p.anim = .32;
+      const tx = this.serveSign * clamp(2.1 + aim * this.serveSign * 1.6, .4, 3.7);
+      launch(b, tx, dirOf(p.side) * (4.6 + q), 15 + 6 * q + 3 * p.c.pow);
+      b.last = p.side; this.state = 'rally'; this.afterHit(p, q > .93 ? 1 : q * .8, true);
+    }
+
+    hit(p, aim, q) {
+      const b = this.ball, o = this.p[1 - p.side], d = dirOf(p.side), c = p.c;
+      const ult = p.armed ? p.id : ''; let perfect = q >= .95, soft = false;
+      if (b.heavy && !perfect && !ult) { p.stun = .6; p.vx = -Math.sign(b.x - p.x || 1) * 6; soft = true; this.emit('knock', { side: p.side }); }
+      if (p.weak && !perfect && !ult) soft = true;
+      p.weak = 0;
+      if (perfect) { p.slow = 0; p.perfects++; }
+      if (soft) q = .1;
+      if (ult) { q = 1; perfect = true; }
+      let speed = (14.5 + 4.5 * c.pow + 6 * q) * (1 + Math.min(this.rally, 14) * .018), tz = 8 + 2.6 * q, err = (1 - q) * (1.25 - c.ctl) * 2.6;
+      if (soft) speed = 11;
+      let tx = aim * 3.5 + this.rnd(-1, 1) * err;
+      if (ult) tx = clamp(tx, -3.6, 3.6);
+      b.x = clamp(b.x, p.x - 2, p.x + 2); b.y = Math.max(b.y, .5);
+      b.ax = 0; b.heavy = false; b.fx = ''; this.decoys = [];
+      if (ult) {
+        p.armed = false; b.fx = ult;
+        if (ult === 'rooster') { speed *= 1.22; o.stun = .8; }
+        if (ult === 'hen') o.slow = 4.5;
+        if (ult === 'turkey') { speed *= 1.1; o.blind = 1.7; }
+        if (ult === 'chick') p.chicks = 3;
+        if (ult === 'fried') { speed *= 1.05; o.oil = 6; }
+        if (ult === 'roast') { b.ax = (tx > 0 ? -1 : 1) * 15; o.weak = 1; }
+        if (ult === 'muscle') { speed *= 1.4; b.heavy = true; }
+        if (ult === 'fat') { speed *= 1.05; o.air = .85; this.emit('quake', { side: o.side }); }
+      }
+      launch(b, tx, d * tz, speed); b.last = p.side;
+      if (ult === 'egg') {
+        for (const k of [-1, 1]) {
+          const e = { ...b, fx: 'egg' }, ex = tx + k * 2.6;
+          launch(e, Math.abs(ex) > 3.9 ? tx - k * 4.6 : ex, d * tz, speed); this.decoys.push(e);
+        }
+      }
+      this.afterHit(p, q, false, ult);
+    }
+
+    afterHit(p, q, serve, ult) {
+      this.rally++; this.longest = Math.max(this.longest, this.rally);
+      const perfect = q >= .95, o = this.p[1 - p.side];
+      p.meter = Math.min(100, p.meter + (ult ? 0 : perfect ? 16 : 8));
+      p.swing = null; p.cool = .12; p.anim = .32; o.swing = null; o.cool = 0;
+      this.pred = predict(this.ball, this.now);
+      this.emit('hit', { side: p.side, q, perfect, serve, ult: ult || '', x: this.ball.x, y: this.ball.y, z: this.ball.z });
+      if (o.ai !== null) {
+        const k = o.ai;
+        o.aiDelay = .34 - .24 * k + (o.blind ? .45 : 0);
+        o.aiErr = this.rnd(-1, 1) * (1 - k) * .9;
+        o.aiMiss = this.rng() < (1 - k) * .14 + (ult ? .08 : 0) + clamp((Math.abs(this.pred.x - o.x) - 1.5) * .09, 0, .3) * (1.2 - k);
+        if (this.decoys.length && this.rng() < .5 - .15 * k) o.aiErr = (predict(this.decoys[0], 0).x - this.pred.x);
+        if (o.meter >= 100 && this.rng() < .3 + .4 * k) o.aiUlt = .25;
+      }
+    }
+
+    move(p, dt) {
+      const b = this.ball, d = dirOf(p.side), incoming = this.state === 'rally' && b.last !== p.side && this.pred;
+      for (const k of ['cool', 'stun', 'slow', 'oil', 'air', 'blind', 'anim']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
+      if (p.ai !== null && this.state === 'rally') {
+        if (p.aiDelay > 0) p.aiDelay -= dt;
+        else p.tx = incoming ? this.pred.x + p.aiErr - .45 * d * (p.aiErr ? 0 : 1) : p.x + (b.x * .25 - p.x) * .6;
+        if (p.aiUlt > 0 && (p.aiUlt -= dt) <= 0) this.useUlt(p.side);
+      }
+      p.tx = clamp(p.tx, -5.4, 5.4);
+      const stuck = p.stun > 0 || p.air > 0, spd = p.c.spd * (p.slow > 0 ? .45 : 1);
+      const want = stuck ? 0 : clamp((p.tx - p.x) * 12, -spd, spd), acc = (p.oil > 0 ? 7 : 70) * dt;
+      p.vx += clamp(want - p.vx, -acc, acc); p.x = clamp(p.x + p.vx * dt, -5.6, 5.6);
+      if (!stuck && this.state === 'rally') {
+        const tz = incoming ? -d * clamp(Math.abs(this.pred.z) + .4, 5, 13) : -d * 12.1;
+        p.z += clamp(tz - p.z, -spd * dt, spd * dt);
+      }
+    }
+
+    contact(p) {
+      const b = this.ball; if (b.last === p.side || !this.pred || this.pred.out) return;
+      const dx = Math.abs(b.x - p.x), dz = Math.abs(b.z - p.z), lunge = p.c.reach + .7;
+      if (p.ai !== null && !p.swing && this.now >= this.pred.t && !p.aiMiss && p.stun <= 0 && dx < lunge && dz < 2.4) {
+        const o = this.p[1 - p.side];
+        const aim = this.rng() < .3 + .5 * p.ai ? -Math.sign(o.x || 1) * this.rnd(.45, .95) : this.rnd(-.9, .9);
+        p.swing = { at: this.now, aim, q: clamp(.3 + .5 * p.ai + this.rnd(-.2, .3), .15, 1) };
+      }
+      const s = p.swing;
+      if (s && this.now >= s.at) {
+        p.swing = null;
+        if (dx < p.c.reach && dz < 2.4) this.hit(p, s.aim, s.q);
+        else if (dx < lunge && dz < 2.8) { p.x += Math.sign(b.x - p.x) * .5; this.emit('dive', { side: p.side }); this.hit(p, s.aim, Math.min(s.q, .35)); }
+        else { p.cool = .3; this.emit('whiff', { side: p.side }); }
+        return;
+      }
+      if (p.chicks > 0 && this.now > this.pred.t + .16) {
+        p.chicks--; b.y = Math.max(b.y, .6); b.ax = 0; b.heavy = false; b.fx = ''; this.decoys = [];
+        launch(b, this.rnd(-2.5, 2.5), dirOf(p.side) * 8, 11.5); b.last = p.side; this.emit('chicksave', { side: p.side, x: b.x, z: b.z });
+        this.afterHit(p, .2, false);
+      }
+    }
+
+    point(w, why) {
+      this.state = 'point'; this.st = 0; this.decoys = [];
+      const l = 1 - w; this.p[l].meter = Math.min(100, this.p[l].meter + 14); this.p[w].winners++;
+      for (const p of this.p) p.armed = false, p.swing = null, p.aiUlt = 0;
+      this.pts[w]++; let game = false;
+      if (this.pts[w] >= 4) { game = true; this.games[w]++; this.pts = [0, 0]; this.server = 1 - this.server; if (this.games[w] >= this.need) this.winner = w; }
+      this.emit('point', { side: w, why, game, match: this.winner >= 0, golden: this.pts[0] === 3 && this.pts[1] === 3 });
+    }
+
+    step(dt) {
+      if (this.freeze > 0) { this.freeze -= dt; return; }
+      this.now += dt; this.st += dt;
+      const b = this.ball;
+      if (this.state === 'over') return;
+      this.move(this.p[0], dt); this.move(this.p[1], dt);
+      if (this.freeze > 0) return;
+      if (this.state === 'serve') {
+        const s = this.p[this.server]; b.x = s.x + .5 * dirOf(s.side); b.y = 1.1 + Math.abs(Math.sin(this.st * 5)) * .5;
+        if (s.ai !== null && this.st > 1.3) this.serve(this.rnd(-1, 1), clamp(.4 + .5 * s.ai + this.rnd(-.2, .2), .2, 1));
+        return;
+      }
+      if (this.state === 'point') {
+        if (b.y > R || Math.abs(b.vy) > .5) ballStep(b, dt);
+        b.vx *= .985; b.vz *= .985;
+        if (this.st > 1.7) { if (this.winner >= 0) { this.state = 'over'; this.emit('over', { side: this.winner }); } else this.startServe(); }
+        return;
+      }
+      const bounced = ballStep(b, dt);
+      for (let i = this.decoys.length - 1; i >= 0; i--) if (ballStep(this.decoys[i], dt)) { const e = this.decoys[i]; this.emit('eggbreak', { x: e.x, z: e.z }); this.decoys.splice(i, 1); }
+      if (bounced) {
+        this.emit('bounce', { x: b.x, z: b.z });
+        if (b.bounces === 1) { if (Math.abs(b.x) > HW + R || Math.abs(b.z) > HL + R) return this.point(1 - b.last, 'out'); }
+        else return this.point(b.last, 'winner');
+      }
+      this.contact(this.p[1 - b.last]);
+      if (this.state === 'rally' && Math.abs(b.z) > 19) this.point(b.bounces ? b.last : 1 - b.last, b.bounces ? 'winner' : 'out');
+    }
+  }
+
+  const api = { Match, CHARS, HW, HL, NET, predict, clamp };
+  if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
+})(typeof window !== 'undefined' ? window : globalThis);

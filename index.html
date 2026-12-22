@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#2b1a12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>野雞網球隊</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="cv"></canvas>
+  <div id="hud" hidden>
+    <div class="score"><b id="n1"></b><span id="g1"></span><strong id="p1"></strong><div class="bar"><i id="m1"></i></div></div>
+    <div class="score me"><b id="n0"></b><span id="g0"></span><strong id="p0"></strong><div class="bar"><i id="m0"></i></div></div>
+    <button id="pause" data-act="pause" aria-label="暫停">Ⅱ</button>
+    <button id="ult" aria-label="發動大絕"><span id="ultname"></span></button>
+    <div id="msg"></div>
+  </div>
+  <div id="cutin" hidden></div>
+  <div id="ui"></div>
+</div>
+<script src="assets/art.js"></script>
+<script src="engine.js"></script>
+<script src="draw.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
