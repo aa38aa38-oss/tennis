@@ -53,14 +53,14 @@
 
   /* ---------- 比賽 ---------- */
   // hold:擊中瞬間停格的秒數,slow:殺球後慢動作的秒數
-  let m = null, running = false, acc = 0, prev = 0, ctx = null, cutT = 0, hold = 0, slow = 0, face = '';
+  let m = null, running = false, acc = 0, prev = 0, ctx = null, hold = 0, slow = 0, face = '';
   const HINTS = { 0: '點「打擊」發球', 1: '左手搖桿跑位,右手點打擊' };
   function say(s, small) { const e = $('#msg'); e.classList.remove('go'); e.textContent = s; if (small) { const k = document.createElement('small'); k.textContent = small; e.append(k); } void e.offsetWidth; e.classList.add('go'); }
   // c: { me, op, ai, th, win(), lose(), quit() }
   function startMatch(c) {
     ctx = c; save.last = c.me; store(); view.theme = c.th; view.resize(); view.reset(); hold = slow = 0;
-    for (const i of [c.me, c.op]) if (ART[i] && ART[i].ult) new Image().src = ART[i].ult;
-    Draw.load(c.me); Draw.load(c.op); m = new Match({ ids: [c.me, c.op], ai: [null, c.ai], stick: true }); release(); ui.replaceChildren(); hud.hidden = false; cut.hidden = true;
+    for (const i of [c.me, c.op]) if (ART[i] && ART[i].cut) new Image().src = ART[i].cut;
+    Draw.load(c.me); Draw.load(c.op); m = new Match({ ids: [c.me, c.op], ai: [null, c.ai], stick: true }); release(); ui.replaceChildren(); hud.hidden = false; cut.replaceChildren();
     $('#n0').textContent = CHARS[c.me].name; $('#n1').textContent = CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; Music.play('match'); Music.level(1); say('開打!', HINTS[m.server]);
   }
   const P = ['0', '15', '30', '40'];
@@ -87,10 +87,10 @@
       if (e.t === 'block') over(p, '擋回來了!', '#6fd3ff');
       if (e.t === 'bounce') { const k = m.ball.kind === 'smash' && m.ball.bounces === 1; k ? SFX.thud() : SFX.bounce(); view.burst(e.x, .1, e.z, '#f6d7a5', k ? 18 : 6); if (k) { view.shake = Math.max(view.shake, 8); for (const r of [2.4, 4.2]) view.add({ k: 'r', x: e.x, y: 0, z: e.z, r, col: '#ffc531', life: r / 10 }); } }
       if (e.t === 'eggbreak') { view.burst(e.x, .1, e.z, '#ffc531', 10); view.text(e.x, e.z, '假的!', '#fff3d6'); }
-      if (e.t === 'ult') { showCut(e.id); Music.ult(); }
+      if (e.t === 'ult') { showCut(e.id, e.side); view.power(p); Music.ult(); }
       if (e.t === 'quake') { view.shake = 26; SFX.boom(); }
       if (e.t === 'knock') { over(p, '轟退!', '#6fd3ff'); view.shake = 12; }
-      if (e.t === 'whiff') over(p, '揮空', '#ffb3a8');
+      if (e.t === 'whiff') { over(p, e.how === 'dive' ? '撲空!' : '揮空!', '#ffb3a8'); if (e.side) { SFX.swing(); view.burst(p.x, 2.6, p.z, '#9fe0ff', 7); } }
       if (e.t === 'early' && e.side === 0) over(p, '太早', '#ffb3a8');
       if (e.t === 'dive') over(p, '撲救!', '#ffc531');
       if (e.t === 'chicksave') { SFX.cluck(); view.text(e.x, e.z, '嘰!救到了', '#ffd93b'); }
@@ -99,16 +99,18 @@
     }
     m.ev.length = 0;
   }
-  function showCut(id) {
-    cut.replaceChildren(); cut.style.setProperty('--c', Draw.COL[id][3]); const i = new Image(), u = ART[id] && ART[id].ult; i.src = u || portrait(id); if (!u) i.className = 'p';
-    const h = document.createElement('h2'); h.textContent = CHARS[id].ult + '!'; cut.append(i, h); cut.hidden = true; void cut.offsetWidth; cut.hidden = false; cutT = 1.5; id === 'rooster' ? SFX.crow() : SFX.cluck();
+  // 大絕小圖:從出招那一側的場邊滑進來,球場一直看得到
+  function showCut(id, side) {
+    const d = document.createElement('div'), k = side ? 'op' : 'me', old = cut.querySelector('.' + k); if (old) old.remove();
+    d.className = 'cut ' + k; d.style.setProperty('--c', Draw.COL[id][3]); d.innerHTML = `<i><img src="${ART[id] && ART[id].cut || portrait(id)}" alt=""></i><b>${CHARS[id].ult}!</b>`;
+    cut.append(d); setTimeout(() => d.remove(), 1300); id === 'rooster' ? SFX.crow() : SFX.cluck();
   }
   function frame(t) {
     const dt = Math.min(.05, (t - prev) / 1000 || 0); prev = t;
     if (running && m) {
       if (hold > 0) hold -= dt;
       else { acc += dt * (slow > 0 ? .5 : 1); slow -= dt; while (acc >= 1 / 120 && running && hold <= 0) { m.step(1 / 120); acc -= 1 / 120; if (m.ev.length) events(); } }
-      view.held = hold > 0; hudUp(); view.draw(m, dt); if (cutT > 0 && (cutT -= dt) <= 0) cut.hidden = true;
+      view.held = hold > 0; hudUp(); view.draw(m, dt);
     }
     requestAnimationFrame(frame);
   }
@@ -164,7 +166,7 @@
   function pause() {
     if (!running) return; running = false; release(); Music.level(.35);
     screen('dim', `<h2>暫停中</h2>${btn('go', '繼續比賽', 'gold mid')}<div class="row">${btn('music', save.music ? '關閉音樂' : '開啟音樂', 'sub mid')}${btn('mute', save.mute ? '開啟音效' : '關閉音效', 'sub mid')}</div>${canBuzz ? btn('vibe', save.vibe ? '關閉震動' : '開啟震動', 'sub mid') : ''}${btn('quit', '放棄這場', 'sub mid')}`, {
-      go: () => { ui.replaceChildren(); running = true; Music.level(1); }, music: () => { save.music = !save.music; store(); Music.enable(save.music); running = true; pause(); }, mute: () => { save.mute = !save.mute; store(); running = true; pause(); }, vibe: () => { save.vibe = !save.vibe; store(); buzz(30); running = true; pause(); }, quit: () => { hud.hidden = true; cut.hidden = true; Music.play('menu'); Music.level(1); ctx.quit(); } });
+      go: () => { ui.replaceChildren(); running = true; Music.level(1); }, music: () => { save.music = !save.music; store(); Music.enable(save.music); running = true; pause(); }, mute: () => { save.mute = !save.mute; store(); running = true; pause(); }, vibe: () => { save.vibe = !save.vibe; store(); buzz(30); running = true; pause(); }, quit: () => { hud.hidden = true; cut.replaceChildren(); Music.play('menu'); Music.level(1); ctx.quit(); } });
   }
   function title() {
     const done = save.stage >= STAGES.length;

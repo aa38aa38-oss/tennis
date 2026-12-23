@@ -55,9 +55,9 @@
     enable(v) { on = v; vol(); }, level(v) { level = v; vol(); },
     // 大絕:先壓低音樂,衝上去再炸開
     ult() {
-      if (!ac || !on) return; const t = ac.currentTime, g = bus.gain; g.cancelScheduledValues(t); g.setValueAtTime(.25, t); g.setValueAtTime(.25, t + 1.25); g.linearRampToValueAtTime(1, t + 1.5);
-      const x = ac.createGain(); x.gain.value = .5; x.connect(master); for (const [k, n] of [[0, 57], [.12, 60], [.24, 64], [.36, 69], [.5, 76]]) for (const m of [0, 7]) osc('sawtooth', hz(n + m), t + k, k === .5 ? .9 : .13, .16, x);
-      osc('sawtooth', 90, t + .5, .9, .2, x, 900);
+      if (!ac || !on) return; const t = ac.currentTime, g = bus.gain; g.cancelScheduledValues(t); g.setValueAtTime(.25, t); g.setValueAtTime(.25, t + .4); g.linearRampToValueAtTime(1, t + .7);
+      const x = ac.createGain(); x.gain.value = .5; x.connect(master); for (const [k, n] of [[0, 57], [.07, 60], [.14, 64], [.21, 69], [.3, 76]]) for (const m of [0, 7]) osc('sawtooth', hz(n + m), t + k, k === .3 ? .6 : .08, .16, x);
+      osc('sawtooth', 90, t + .3, .6, .2, x, 900);
     },
     // 殺球:瞬間壓低音樂,讓擊球聲跳出來
     duck() { if (!ac || !on) return; const t = ac.currentTime, g = bus.gain; g.cancelScheduledValues(t); g.setValueAtTime(.3, t); g.setValueAtTime(.3, t + .18); g.linearRampToValueAtTime(1, t + .6); },

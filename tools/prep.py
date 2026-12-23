@@ -59,6 +59,9 @@ def moves(i):
     sheet.save(OUT / f'{i}_move.webp', quality=84, method=6)
     return {'src': f'assets/{i}_move.webp', 'k': MS, 'f': out}
 
+# 大絕小圖:從整張特寫裁出臉和球拍(中心 x、中心 y、寬度,都是佔原圖的比例)
+CUT = {'rooster': (.5, .26, .84), 'hen': (.52, .4, .92), 'egg': (.55, .235, .72), 'turkey': (.6, .26, .76), 'chick': (.42, .54, .84), 'fried': (.46, .3, .84), 'roast': (.5, .3, .96), 'muscle': (.48, .31, .94), 'fat': (.48, .35, .92)}
+
 def one(i):
     e = {}
     sheet = SRC / '角色動作表' / f'{i}_sheet.png'
@@ -74,8 +77,9 @@ def one(i):
             q.save(OUT / f'{i}_{n}.webp', quality=90)
             e[n] = {'src': f'assets/{i}_{n}.webp', 'w': q.width, 'h': q.height, 'ax': round(float(legs.min() + legs.max()) / 2, 1)}
     if (SRC / '大絕特寫' / f'{i}_ult.png').exists():
-        Image.open(SRC / '大絕特寫' / f'{i}_ult.png').convert('RGB').save(OUT / f'{i}_ult.webp', quality=82)
-        e['ult'] = f'assets/{i}_ult.webp'
+        im = Image.open(SRC / '大絕特寫' / f'{i}_ult.png').convert('RGB'); cx, cy, k = CUT[i]; r = im.width * k / 2; x = min(max(cx * im.width, r), im.width - r); y = min(max(cy * im.height, r), im.height - r)
+        im.crop((round(x - r), round(y - r), round(x + r), round(y + r))).resize((360, 360), Image.LANCZOS).save(OUT / f'{i}_cut.webp', quality=82)
+        e['cut'] = f'assets/{i}_cut.webp'
     mv = moves(i)
     if mv: e['mv'] = mv
     return i, e

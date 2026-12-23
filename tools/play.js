@@ -5,9 +5,9 @@ const [, , WHO = '普通', AI = '.5', N = '90', ENG = path.join(__dirname, '../e
 const { Match, CHARS } = require(path.resolve(ENG)), ids = Object.keys(CHARS), ai = +AI;
 // react 反應秒數、err 按鍵誤差秒數、pos 站位誤差公尺、blank 發呆沒按的機率
 const H = { 新手: { react: .42, err: .30, pos: .9, blank: .10 }, 普通: { react: .32, err: .19, pos: .5, blank: .04 }, 高手: { react: .24, err: .09, pos: .2, blank: 0 } }[WHO];
-const g2 = () => Math.random() + Math.random() - 1, S = { n: 0, w: 0, sec: 0, pts: 0, ral: 0, hit: 0, perf: 0, whiff: 0, early: 0, ret: 0, chance: 0, lob: 0, smash: 0, kill: 0, stuck: 0 };
+const g2 = () => Math.random() + Math.random() - 1, S = { n: 0, w: 0, sec: 0, pts: 0, ral: 0, hit: 0, perf: 0, whiff: 0, early: 0, ret: 0, chance: 0, lob: 0, smash: 0, kill: 0, stuck: 0, lost: 0, flub: 0, dive: 0, fake: 0 };
 for (let i = 0; i < +N; i++) {
-  const m = new Match({ ids: ME ? [ME, ids[i % 9]] : [ids[i % 9], ids[(i * 4 + 1 + (i / 9 | 0)) % 9]], ai: [null, ai], stick: true }), p = m.p[0]; let f = 0, key = -1, go = 0, plan = 0, off = 0, blank = false, pressed = false, sv = 1;
+  const m = new Match({ ids: ME ? [ME, ids[i % 9]] : [ids[i % 9], ids[(i * 4 + 1 + (i / 9 | 0)) % 9]], ai: [null, ai], stick: true }), p = m.p[0]; let flub = '', f = 0, key = -1, go = 0, plan = 0, off = 0, blank = false, pressed = false, sv = 1;
   while (m.state !== 'over' && f++ < 60 * 900) {
     if (m.state === 'serve') { key = -1; if (m.server === 0 && m.st > sv) { p.mx = g2(); m.press(0); sv = .8 + Math.random(); } }
     if (p.meter >= 100 && m.state === 'rally') m.useUlt(0);
@@ -23,7 +23,8 @@ for (let i = 0; i < +N; i++) {
     } else { p.drag = null; const l = Math.hypot(p.x, p.z + 11.5); p.mx = l > .4 ? -p.x / l * .8 : 0; p.mz = l > .4 ? (-11.5 - p.z) / l * .8 : 0; }
     m.step(1 / 60);
     for (const e of m.ev) {
-      if (e.t === 'point') { S.pts++; S.ral += m.rally; if (e.smash && e.side === 0) S.kill++; }
+      if (e.t === 'point') { S.pts++; S.ral += m.rally; if (e.smash && e.side === 0) S.kill++; if (e.side === 0 && e.why === 'winner') { S.lost++; S.flub += !!flub; S.dive += flub === 'dive'; } flub = ''; }
+      if (e.t === 'whiff' && e.side === 1) flub = e.how; if (e.t === 'hit') { if (e.side === 1 && flub) S.fake++; flub = ''; }
       if (e.t === 'hit' && e.side === 0) { S.hit++; S.perf += e.perfect; S.smash += !!e.smash; }
       if (e.t === 'hit' && e.side === 1 && !e.serve) { S.ret++; S.chance += m.ball.chance === true; S.lob += e.kind === 'lob'; }
       if (e.side === 0 && (e.t === 'whiff' || e.t === 'early')) S[e.t]++;
@@ -35,4 +36,4 @@ for (let i = 0; i < +N; i++) {
   S.n++; S.w += m.winner === 0; S.sec += f / 60;
 }
 const pc = (a, b) => (b ? a / b * 100 : 0).toFixed(0) + '%';
-console.log(`${ME ? CHARS[ME].name + ' ' : ''}${WHO} 對電腦 ${ai}:勝率 ${pc(S.w, S.n)}|${(S.sec / S.n).toFixed(0)} 秒/場|來回 ${(S.ral / S.pts).toFixed(1)} 拍|完美 ${pc(S.perf, S.hit)}|揮空 ${(S.whiff / S.n).toFixed(1)}/場|機會球 ${pc(S.chance, S.ret)}(高吊 ${pc(S.lob, S.ret)})|殺球 ${(S.smash / S.n).toFixed(1)}/場,直接得分 ${pc(S.kill, S.smash)}|卡住 ${S.stuck}`);
+console.log(`${ME ? CHARS[ME].name + ' ' : ''}${WHO} 對電腦 ${ai}:勝率 ${pc(S.w, S.n)}|${(S.sec / S.n).toFixed(0)} 秒/場|來回 ${(S.ral / S.pts).toFixed(1)} 拍|完美 ${pc(S.perf, S.hit)}|揮空 ${(S.whiff / S.n).toFixed(1)}/場|機會球 ${pc(S.chance, S.ret)}(高吊 ${pc(S.lob, S.ret)})|殺球 ${(S.smash / S.n).toFixed(1)}/場,直接得分 ${pc(S.kill, S.smash)}|對手失分有揮空 ${pc(S.flub, S.lost)}(飛撲 ${pc(S.dive, S.lost)}),揮空後又打到 ${S.fake}|卡住 ${S.stuck}`);

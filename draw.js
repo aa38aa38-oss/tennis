@@ -14,7 +14,7 @@
     oven: { name: '烤爐競技場', sky: '#3b0d08', out: '#5e1d12', out2: '#54180e', court: '#b8402a', in2: '#ab3823' },
   };
   const ART = window.ART || {}, IMG = {};
-  for (const id in ART) for (const k in ART[id]) if (k !== 'ult' && k !== 'mv') { const i = new Image(); i.src = ART[id][k].src; IMG[id + k] = i; }
+  for (const id in ART) for (const k in ART[id]) if (k !== 'cut' && k !== 'mv') { const i = new Image(); i.src = ART[id][k].src; IMG[id + k] = i; }
 
   // 跑步和殺球動作圖比較大,上場前才載入
   function load(id) { const k = id + 'mv', M = ART[id] && ART[id].mv; if (!M || IMG[k]) return; const i = IMG[k] = new Image(); i.src = M.src; if (i.decode) i.decode().catch(() => { }); }
@@ -122,6 +122,12 @@
     burst(x, y, z, col, n) { for (let i = 0; i < n; i++) this.add({ k: 'p', x, y, z, vx: (Math.random() - .5) * 9, vy: Math.random() * 7, vz: (Math.random() - .5) * 9, col, life: .35 + Math.random() * .3, r: .1 + Math.random() * .13 }); }
     // id:文字要顯示在哪隻雞頭上,依體型決定高度
     text(x, z, s, col, n, id) { this.add({ k: 't', x, y: 2.6, z, s, col, n: n || 26, up: 3.3 * (SIZE[id] || 1) - 1.2 + (n > 30 ? 1.2 : 0), life: .8 }); }
+    // 發動大絕:角色在場上爆氣
+    power(p) {
+      const sz = SIZE[p.id] || 1, col = COL[p.id][3], q = this.pj(p.x, 1.5 * sz, p.z); this.px = q.x; this.py = q.y; this.punch = .95; this.shake = Math.max(this.shake, 9); this.zap = .34; this.flash = 0;
+      for (const r of [2.4, 4, 5.8]) this.add({ k: 'r', x: p.x, y: .1, z: p.z, r, col: r === 4 ? col : '#ffc531', life: .2 + r * .07 });
+      this.burst(p.x, 1.4 * sz, p.z, '#ffc531', 22); this.burst(p.x, 1.4 * sz, p.z, col, 14);
+    }
     // 擊球特效:火花、揮拍弧線;殺球再加集中線、鏡頭推近和閃光
     impact(e, p) {
       const big = e.smash || e.ult, col = big ? '#ffc531' : e.perfect ? '#7dff5a' : '#fff8e7', q = this.pj(e.x, e.y, e.z), sz = SIZE[p.id] || 1, hand = (LEFTY[p.id] ? -1 : 1) * (p.side ? -1 : 1);
@@ -205,11 +211,18 @@
     player(c, m, p, dt) {
       const q = this.pj(p.x, 0, p.z), h = q.s * (p.side ? 3.15 : 3.3) * (SIZE[p.id] || 1), back = p.side === 0, hand = (LEFTY[p.id] ? -1 : 1) * (back ? 1 : -1), a = this.an[p.side], s = p.swing;
       if (dt && !this.held) this.animate(p, dt);
-      let key = '', flip = false, lift = 0, rot = 0, sx = 1, sy = 1, sw = 0;
+      let key = '', flip = false, lift = 0, rot = 0, sx = 1, sy = 1, sw = 0, turn = false; // turn:轉身,背面變正面
       const wait = s ? s.at - m.now : 9, jump = s && s.smash, mine = m.state === 'rally' && m.ball.last !== p.side && m.pred && !m.pred.out;
       if (jump) a.J = clamp((p.meet ? p.meet.y : 2) - 1.8, .4, 1.1) * q.s; // 球越高跳越高
       const squat = v => { sx = 1 + .07 * v; sy = 1 - .1 * v; rot = .1 * v * hand; };
-      if (p.air > 0) { lift = Math.sin(Math.PI * (1 - p.air / .85)) * h * .7; rot = Math.sin(this.t * 20) * .3; }
+      if (p.air > 0) { lift = Math.sin(Math.PI * (1 - p.air / .85)) * h * .7; rot = Math.sin(this.t * 20) * .3; sw = p.anim > 0 ? 1 : 0; }
+      else if (p.missT > 0 && p.miss === 'dive') { // 飛撲:騰空伸拍、趴地滑行、爬起來
+        const u = 1.2 - p.missT, f = Math.min(1, u / .3), up = clamp((u - .95) / .25, 0, 1); key = 'r0'; flip = p.missDir < 0; rot = p.missDir * 1.4 * f * (1 - up); lift = Math.sin(Math.PI * f) * h * .22 + (f === 1 ? h * .1 * (1 - up) : 0);
+        if (u > .3 && u < .8 && Math.random() < .3) this.add({ k: 'd', x: p.x + p.missDir * 1.6, z: p.z, vx: p.vx * .05, r: 1, col: '#f6dcb4', life: .35 });
+      } else if (p.missT > 0) { // 揮空:用力過猛轉一圈,再晃兩下
+        const u = .85 - p.missT, n = Math.floor((u - .1) / .075), d = p.missDir < 0;
+        if (u < .1) { sw = 1; rot = -.2 * (1 - u / .1) * hand; } else if (n < 4) { if (n % 2) turn = n === 1; else { key = 'r2'; flip = n ? !d : d; } } else rot = Math.sin(this.t * 15) * .13 * clamp(p.missT / .4, 0, 1);
+      }
       else if (p.stun > 0) rot = Math.sin(this.t * 16) * .1;
       else if (p.smashT > 0) { const u = 1 - p.smashT / .42; lift = (a.J || 0) * Math.max(0, 1 - (u / .7) ** 2); if (u < .74) { key = 'j1'; rot = -.12 * (1 - u) ** 3 * hand; } else { sy = .9; sx = 1.08; } }
       else if (jump && wait < .24) { key = 'j0'; lift = a.J * Math.sin((1 - clamp(wait / .24, 0, 1)) * Math.PI / 2); }
@@ -223,9 +236,10 @@
         if (a.run && !IMG[p.id + 'mv']) lift = Math.abs(Math.sin(this.t * 15)) * h * .06;
       }
       const sh = 1 - Math.min(.45, lift / h * .6); c.fillStyle = 'rgba(20,8,4,.38)'; c.beginPath(); c.ellipse(q.x, q.y, h * .27 * sh, h * .1 * sh, 0, 0, TAU); c.fill();
-      if (p.armed) { c.strokeStyle = '#ffc531'; c.lineWidth = 6; c.beginPath(); c.ellipse(q.x, q.y, h * (.36 + Math.sin(this.t * 14) * .04), h * .15, 0, 0, TAU); c.stroke(); }
+      if (p.armed) { c.strokeStyle = '#ffc531'; c.lineWidth = 6; c.beginPath(); c.ellipse(q.x, q.y, h * (.36 + Math.sin(this.t * 14) * .04), h * .15, 0, 0, TAU); c.stroke();
+        c.globalAlpha = .6; for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 1.7, f = .5 + .5 * Math.sin(this.t * 18 + i * 2.3), x = q.x + Math.sin(a) * h * .34, y = q.y - lift, w = h * .08; c.fillStyle = i % 2 ? '#ffc531' : '#ff8a1f'; c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x - w, y - h * .5, x + Math.sin(a) * h * .16, y - h * (.7 + .45 * f)); c.quadraticCurveTo(x + w, y - h * .45, x + w, y); c.fill(); } c.globalAlpha = 1; } // 大絕準備好:身上冒火
       c.save(); c.translate(q.x, q.y - lift); c.rotate(rot); c.scale(sx, sy);
-      if (!key || !pose(c, p.id, key, h, flip)) chicken(c, p.id, back, key[0] === 'j' ? 1 : sw, h); c.restore();
+      if (!key || !pose(c, p.id, key, h, flip)) chicken(c, p.id, back !== turn, key[0] === 'j' ? 1 : sw, h); c.restore();
       if (p.stun > 0) for (let i = 0; i < 4; i++) { const a = this.t * 6 + i * TAU / 4; this.label(c, '★', q.x + Math.cos(a) * h * .3, q.y - h * 1.02 + Math.sin(a) * 7, 18, '#ffc531'); }
     }
   }
