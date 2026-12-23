@@ -75,7 +75,8 @@
     resize() {
       const r = this.cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
       this.W = r.width || 375; this.H = r.height || 700; this.d = d; this.cv.width = this.W * d; this.cv.height = this.H * d;
-      this.f = Math.min(3.3 * this.W, this.H * 1.5); this.oy = this.H * .172 + .232 * this.f; this.bg = null;
+      const pad = Math.max(96, Math.min(140, this.H * .16)); // 底部留給搖桿和打擊鍵
+      this.f = Math.min(3.3 * this.W, (this.H * .828 - pad) / .494); this.oy = this.H * .172 + .232 * this.f; this.bg = null;
     }
     // 攝影機 (0,34,-26),俯角 55 度
     pj(x, y, z) { const dy = 34 - y, dz = z + 26, D = dz * .5736 + dy * .8192; return { x: this.W / 2 + this.f * x / D, y: this.oy + this.f * (dy * .5736 - dz * .8192) / D, s: this.f / D }; }
@@ -117,8 +118,8 @@
       const b = m.ball, me = m.p[0];
       for (const p of m.p) if (p.oil > 0) { c.globalAlpha = Math.min(.75, p.oil); const d = p.side ? 1 : -1; for (let i = 0; i < 9; i++) { const q = this.pj(Math.sin(i * 2.4) * 4, 0, d * (3 + i * 1.25)); c.fillStyle = i % 2 ? '#e0a01e' : '#c98412'; c.beginPath(); c.ellipse(q.x, q.y, q.s * (1.3 + Math.sin(this.t * 4 + i) * .1), q.s * .75, 0, 0, TAU); c.fill(); } c.globalAlpha = 1; }
       // 擊球時機圈
-      if (m.state === 'rally' && b.last === 1 && m.pred && !m.pred.out && !m.decoys.length && me.blind <= 0 && me.ai === null) {
-        const left = m.pred.t - m.now, q = this.pj(m.pred.x, 0, Math.max(m.pred.z, -13)), R = q.s * .75, ok = Math.abs(left) < .1;
+      if (m.state === 'rally' && b.last === 1 && m.pred && !m.pred.out && !m.decoys.length && me.blind <= 0 && me.ai === null && (!me.manual || me.meet)) {
+        const g = me.manual ? me.meet : m.pred, left = g.t - m.now, q = this.pj(g.x, 0, Math.max(g.z, -13)), R = q.s * .75, ok = Math.abs(left) < .1;
         c.lineWidth = 4; c.strokeStyle = '#fff8e7'; c.beginPath(); c.ellipse(q.x, q.y, R, R * .6, 0, 0, TAU); c.stroke();
         const k = 1 + Math.max(0, left) * 3; c.lineWidth = ok ? 8 : 5; c.strokeStyle = ok ? '#7dff5a' : left < .45 ? '#ffc531' : 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(q.x, q.y, R * k, R * .6 * k, 0, 0, TAU); c.stroke();
       }
@@ -153,7 +154,7 @@
       c.fill(); c.stroke();
     }
     player(c, m, p) {
-      const q = this.pj(p.x, 0, p.z), h = q.s * (p.side ? 3.15 : 3.3) * ({ chick: .74, egg: .97, turkey: 1.05, roast: 1.05, muscle: 1.18, fat: 1.24 }[p.id] || 1), run = Math.min(1, Math.abs(p.vx) / 4);
+      const q = this.pj(p.x, 0, p.z), h = q.s * (p.side ? 3.15 : 3.3) * ({ chick: .74, egg: .97, turkey: 1.05, roast: 1.05, muscle: 1.18, fat: 1.24 }[p.id] || 1), run = Math.min(1, Math.hypot(p.vx, p.vz) / 4);
       const air = p.air > 0 ? Math.sin(Math.PI * (1 - p.air / .85)) * h * .7 : 0;
       c.fillStyle = 'rgba(20,8,4,.38)'; c.beginPath(); c.ellipse(q.x, q.y, h * .27, h * .1, 0, 0, TAU); c.fill();
       if (p.armed) { c.strokeStyle = '#ffc531'; c.lineWidth = 6; c.beginPath(); c.ellipse(q.x, q.y, h * (.36 + Math.sin(this.t * 14) * .04), h * .15, 0, 0, TAU); c.stroke(); }

@@ -41,14 +41,14 @@
   };
 
   /* ---------- 比賽 ---------- */
-  let m = null, running = false, acc = 0, prev = 0, ctx = null, input = null, cutT = 0;
-  const HINTS = { 0: '往上滑發球', 1: '準備接球' };
+  let m = null, running = false, acc = 0, prev = 0, ctx = null, cutT = 0;
+  const HINTS = { 0: '點「打擊」發球', 1: '左手搖桿跑位,右手點打擊' };
   function say(s, small) { const e = $('#msg'); e.classList.remove('go'); e.textContent = s; if (small) { const k = document.createElement('small'); k.textContent = small; e.append(k); } void e.offsetWidth; e.classList.add('go'); }
   // c: { me, op, ai, th, win(), lose(), quit() }
   function startMatch(c) {
     ctx = c; save.last = c.me; store(); view.theme = c.th; view.resize(); view.fx = []; view.trail = [];
     for (const i of [c.me, c.op]) if (ART[i] && ART[i].ult) new Image().src = ART[i].ult;
-    m = new Match({ ids: [c.me, c.op], ai: [null, c.ai] }); input = null; ui.replaceChildren(); hud.hidden = false; cut.hidden = true;
+    m = new Match({ ids: [c.me, c.op], ai: [null, c.ai], stick: true }); release(); ui.replaceChildren(); hud.hidden = false; cut.hidden = true;
     $('#n0').textContent = CHARS[c.me].name; $('#n1').textContent = CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; Music.play('match'); Music.level(1); say('開打!', HINTS[m.server]);
   }
   const P = ['0', '15', '30', '40'];
@@ -88,26 +88,44 @@
     requestAnimationFrame(frame);
   }
 
-  /* ---------- 操作:拖曳移動,往上滑擊球 ---------- */
-  const mpp = () => 1.25 / view.pj(0, 0, -12.3).s;
-  cv.addEventListener('pointerdown', e => { wake(); if (!running || input) return; try { cv.setPointerCapture(e.pointerId); } catch (x) { } m.tap(0); input = { id: e.pointerId, x: e.clientX, base: m.p[0].x, fired: false, h: [[performance.now(), e.clientX, e.clientY, m.p[0].x]] }; });
-  cv.addEventListener('pointermove', e => {
-    if (!running || !input || e.pointerId !== input.id) return;
-    const n = performance.now(), h = input.h, p = m.p[0]; h.push([n, e.clientX, e.clientY, p.tx]); while (h.length > 2 && n - h[0][0] > 130) h.shift();
-    const o = h[0], up = o[2] - e.clientY, dx = e.clientX - o[1];
-    if (!input.fired) {
-      if (up > Math.max(26, view.H * .038) && up > Math.abs(dx) * .5) { input.fired = true; if (m.state !== 'serve') p.tx = o[3]; m.swipe(0, dx / up * 1.5); return; }
-      if (m.state !== 'serve') p.tx = Math.max(-5.4, Math.min(5.4, input.base + (e.clientX - input.x) * mpp()));
-    } else { const r = h.find(q => n - q[0] < 60) || o; if (r[2] - e.clientY < 5) { input.fired = false; input.x = e.clientX; input.base = p.tx; input.h = [[n, e.clientX, e.clientY, p.tx]]; } }
+  /* ---------- 操作:左手搖桿跑位,右手點擊擊球 ---------- */
+  const stick = $('#stick'), knob = $('#knob'), hitBtn = $('#hit'), SR = 46;
+  let sp = null, hp = null; const keys = new Set();
+  // 搖桿向量:中間一小圈不動作,推到底是全速
+  function steer(dx, dy) {
+    const l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / SR), v = r < .18 ? 0 : Math.min(1, (r - .18) / .6), p = m.p[0];
+    p.mx = dx / l * v; p.mz = -dy / l * v; knob.style.transform = `translate(${dx / l * r * SR}px,${dy / l * r * SR}px)`;
+  }
+  function stickOff() { sp = null; stick.classList.remove('on'); stick.style.left = stick.style.top = ''; knob.style.transform = ''; if (m) { m.p[0].mx = m.p[0].mz = 0; keyMove(); } }
+  function hitOff() { hp = null; hitBtn.classList.remove('on'); if (m) m.p[0].drag = null; }
+  function release() { keys.clear(); stickOff(); hitOff(); }
+  function press() { hitBtn.classList.add('on'); m.press(0); }
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault(); wake(); if (!running) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x < r.width / 2) {
+      if (sp) return; m.tap(0);
+      // 手指按在哪,搖桿就出現在哪(不超出畫面)
+      const cx = Math.max(66, Math.min(r.width / 2, x)), cy = Math.min(r.height - 66, y); sp = { id: e.pointerId, x: r.left + cx, y: r.top + cy };
+      stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('on'); steer(e.clientX - sp.x, e.clientY - sp.y);
+    } else { if (hp) hitOff(); hp = { id: e.pointerId, x: e.clientX }; press(); }
+    try { cv.setPointerCapture(e.pointerId); } catch (x) { }
   });
-  const end = e => { if (input && e.pointerId === input.id) { input = null; } };
-  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointermove', e => {
+    if (!running) return;
+    if (sp && e.pointerId === sp.id) steer(e.clientX - sp.x, e.clientY - sp.y);
+    if (hp && e.pointerId === hp.id) { const dx = e.clientX - hp.x; if (Math.abs(dx) > 14) m.p[0].drag = Math.max(-1, Math.min(1, dx / 50)); }
+  });
+  const end = e => { if (sp && e.pointerId === sp.id) stickOff(); if (hp && e.pointerId === hp.id) hitOff(); };
+  for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, end);
+  $('#app').addEventListener('contextmenu', e => e.preventDefault());
   const fire = e => { e.preventDefault(); wake(); if (running && m.useUlt(0)) hudUp(); };
   $('#ult').addEventListener('pointerdown', fire);
-  const keys = {};
-  addEventListener('keydown', e => { if (!running || e.repeat) return; keys[e.key] = 1; if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); wake(); m.swipe(0, keys.ArrowLeft ? -.8 : keys.ArrowRight ? .8 : 0); } if (e.key === 'x' || e.key === 'Enter') fire(e); });
-  addEventListener('keyup', e => { delete keys[e.key]; });
-  setInterval(() => { if (running && m.state === 'rally' && !input && (keys.ArrowLeft || keys.ArrowRight)) m.p[0].tx = m.p[0].x + (keys.ArrowLeft ? -1 : 1); }, 30);
+  // 電腦鍵盤:方向鍵或 WASD 移動,空白鍵擊球,X 大絕
+  const KM = { ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0], ArrowUp: [0, 1], w: [0, 1], ArrowDown: [0, -1], s: [0, -1] }, kn = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  function keyMove() { if (!m || sp) return; let x = 0, z = 0; for (const k of keys) { x += KM[k][0]; z += KM[k][1]; } x = Math.sign(x); z = Math.sign(z); const l = Math.hypot(x, z) || 1; m.p[0].mx = x / l; m.p[0].mz = z / l; }
+  addEventListener('keydown', e => { if (!running || e.repeat) return; const k = kn(e); if (KM[k]) { e.preventDefault(); keys.add(k); keyMove(); } if (k === ' ') { e.preventDefault(); wake(); m.press(0); } if (k === 'x' || k === 'Enter') fire(e); });
+  addEventListener('keyup', e => { if (keys.delete(kn(e)) && running) keyMove(); });
+  addEventListener('blur', release);
   addEventListener('resize', () => { view.resize(); if (m && !running) view.draw(m, 0); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(); if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 
@@ -119,7 +137,7 @@
   const img = id => `<img src="${portrait(id)}" alt="${CHARS[id].name}">`;
 
   function pause() {
-    if (!running) return; running = false; input = null; Music.level(.35);
+    if (!running) return; running = false; release(); Music.level(.35);
     screen('dim', `<h2>暫停中</h2>${btn('go', '繼續比賽', 'gold mid')}<div class="row">${btn('music', save.music ? '關閉音樂' : '開啟音樂', 'sub mid')}${btn('mute', save.mute ? '開啟音效' : '關閉音效', 'sub mid')}</div>${btn('quit', '放棄這場', 'sub mid')}`, {
       go: () => { ui.replaceChildren(); running = true; Music.level(1); }, music: () => { save.music = !save.music; store(); Music.enable(save.music); running = true; pause(); }, mute: () => { save.mute = !save.mute; store(); running = true; pause(); }, quit: () => { hud.hidden = true; cut.hidden = true; Music.play('menu'); Music.level(1); ctx.quit(); } });
   }
@@ -141,7 +159,7 @@
   }
   function versus(c, head, quote, back) {
     const o = CHARS[c.op];
-    screen('', `<h2>${head}</h2><div class="vs"><div>${img(c.me)}${CHARS[c.me].name}</div><span>VS</span><div>${img(c.op)}${o.name}</div></div>${quote ? `<div class="info"><p>${o.name}:${quote}</p></div>` : ''}<div class="info"><h3>怎麼打</h3><p>左右拖曳來跑位。外圈縮到和內圈重疊時往上滑,就是「完美」擊球;往左上或右上滑可以控制方向。</p><p>集滿黃色能量後,點右下角按鈕放大絕。</p><p><b>小心${o.ult}</b>:${o.tip}。</p></div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('go', '上場', 'mid')}</div>`, { go: () => startMatch(c), back });
+    screen('', `<h2>${head}</h2><div class="vs"><div>${img(c.me)}${CHARS[c.me].name}</div><span>VS</span><div>${img(c.op)}${o.name}</div></div>${quote ? `<div class="info"><p>${o.name}:${quote}</p></div>` : ''}<div class="info"><h3>怎麼打</h3><p><b>左手</b>:按住左半邊推搖桿,前後左右跑位。</p><p><b>右手</b>:跑到光圈旁,外圈縮到內圈時點「打擊」,就是「完美」。擊球時搖桿往左或右推,可以控制方向。</p><p>集滿黃色能量後,點「打擊」上方的按鈕放大絕。</p><p><b>小心${o.ult}</b>:${o.tip}。</p></div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('go', '上場', 'mid')}</div>`, { go: () => startMatch(c), back });
   }
   function result(win, head, text, html, a) { screen('dim', `<h2 style="font-size:40px;color:${win ? 'var(--gold)' : '#ffb3a8'}">${head}</h2><p>${text}</p><p>最長來回 ${m.longest} 拍,完美擊球 ${m.p[0].perfects} 次</p>${html}`, a); }
 

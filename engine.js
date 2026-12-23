@@ -2,7 +2,7 @@
 // 座標(公尺):x 左右、y 高度、z 前後。side 0 = 玩家(z<0,畫面下方),side 1 = 對手(z>0)。
 (function (root) {
   'use strict';
-  const G = 14, HW = 4.1, HL = 11.9, NET = 1.0, R = 0.12, BACK = 12.6;
+  const G = 14, HW = 4.1, HL = 11.9, NET = 1.0, R = 0.12, BACK = 12.6, HIGH = 2.6;
 
   const CHARS = {
     rooster: { name: '公雞', role: '均衡主角', spd: 6.2, pow: .58, ctl: .60, reach: 1.25, ult: '破曉啼鳴', desc: '啼聲震暈對手,打出日出火球', tip: '被震暈時狂點螢幕可以提早醒來' },
@@ -40,6 +40,18 @@
     return { x: p.x, y: p.y, z: p.z, t: now + t, lx, lz, out: Math.abs(lx) > HW + R || Math.abs(lz) > HL + R };
   }
 
+  // 搖桿玩家:依目前站位,球什麼時候、在哪裡能打到(球飛到身前、高度搆得著;發球要先落地)
+  function meet(b, p, now, serve) {
+    const q = { ...b }, dt = 1 / 120, d = dirOf(p.side); let t = 0, r = null;
+    while (t < 5) {
+      if (q.y <= HIGH && (q.z - p.z) * d <= .4 && (!serve || q.bounces)) return { x: q.x, y: q.y, z: q.z, t: now + t };
+      if (q.y > .3 || !r) r = { x: q.x, y: q.y, z: q.z, t: now + t };
+      ballStep(q, dt); t += dt;
+      if (q.bounces > 1) break;
+    }
+    return r; // 站得太後面:落地第二次之前的最後機會
+  }
+
   function launch(b, tx, tz, speed) {
     const dist = Math.hypot(tx - b.x, tz - b.z);
     let T = dist / speed, vy = 0;
@@ -53,14 +65,14 @@
   }
 
   class Match {
-    // opts: { ids:[我方,對手], ai:[null 或 0~1, 0~1], rng, gamesToWin }
+    // opts: { ids:[我方,對手], ai:[null 或 0~1, 0~1], stick:我方用搖桿, rng, gamesToWin }
     constructor(o) {
       this.rng = o.rng || Math.random; this.need = o.gamesToWin || 2;
       this.now = 0; this.ev = []; this.freeze = 0;
       this.p = [0, 1].map(s => ({
         side: s, id: o.ids[s], c: CHARS[o.ids[s]], ai: o.ai[s], x: 0, z: -dirOf(s) * 12.3, vx: 0, tx: 0,
         meter: 0, armed: false, swing: null, cool: 0, stun: 0, slow: 0, oil: 0, air: 0, blind: 0, weak: 0, chicks: 0,
-        anim: 0, aiDelay: 0, aiErr: 0, aiMiss: false, perfects: 0, winners: 0,
+        anim: 0, manual: s === 0 && !!o.stick, mx: 0, mz: 0, vz: 0, drag: null, meet: null, aiDelay: 0, aiErr: 0, aiMiss: false, perfects: 0, winners: 0,
       }));
       this.pts = [0, 0]; this.games = [0, 0]; this.server = this.rng() < .5 ? 0 : 1; this.winner = -1;
       this.rally = 0; this.longest = 0; this.startServe();
@@ -73,7 +85,7 @@
       const right = (this.pts[0] + this.pts[1]) % 2 === 0;
       for (const p of this.p) {
         const sgn = (p.side === 0 ? 1 : -1) * (right ? 1 : -1);
-        p.x = p.tx = sgn * (p.side === this.server ? 1.2 : 2.2); p.z = -dirOf(p.side) * 12.3; p.vx = 0;
+        p.x = p.tx = sgn * (p.side === this.server ? 1.2 : 2.2); p.z = -dirOf(p.side) * 12.3; p.vx = p.vz = 0; p.meet = null;
         p.swing = null; p.cool = p.stun = p.slow = p.oil = p.air = p.blind = p.weak = p.chicks = 0;
       }
       const s = this.p[this.server]; this.serveSign = -Math.sign(s.x);
@@ -81,6 +93,9 @@
     }
     gauge() { return Math.abs(Math.sin(this.st * 2.6)); }
 
+    // 搖桿玩家的擊球方向:按住打擊鍵滑動 > 搖桿左右 > 自動打向對手空檔
+    aimOf(p) { return p.drag !== null ? p.drag : Math.abs(p.mx) > .3 ? p.mx * .9 : this.state === 'serve' ? 0 : -Math.sign(this.p[1 - p.side].x || 1) * .45; }
+    press(side) { this.swipe(side, this.aimOf(this.p[side])); }
     // 玩家輸入
     swipe(side, aim) {
       const p = this.p[side]; aim = clamp(aim, -1, 1);
@@ -90,11 +105,11 @@
       if (p.stun > 0) { this.tap(side); return; }
       p.anim = .32;
       if (!this.pred || this.ball.last === side) { p.cool = .2; return; }
-      const tc = this.pred.t - this.now;
+      const tc = (p.manual && p.meet ? p.meet.t : this.pred.t) - this.now;
       if (tc > .45) { p.cool = .22; this.emit('early', { side }); return; }
       const win = .07 + .05 * p.c.ctl, a = Math.abs(tc);
       const q = a <= win ? 1 : clamp(.85 - (a - win) * 2, .15, .85);
-      p.swing = { at: Math.max(this.now, this.pred.t), aim, q };
+      p.swing = { at: this.now + Math.max(0, tc), aim, q };
     }
     tap(side) { const p = this.p[side]; if (p.stun > 0) p.stun = Math.max(0, p.stun - .1); }
     useUlt(side) {
@@ -157,7 +172,8 @@
         const k = o.ai;
         o.aiDelay = .34 - .24 * k + (o.blind ? .45 : 0);
         o.aiErr = this.rnd(-1, 1) * (1 - k) * .9;
-        o.aiMiss = this.rng() < (1 - k) * .14 + (ult ? .08 : 0) + clamp((Math.abs(this.pred.x - o.x) - 1.5) * .09, 0, .3) * (1.2 - k);
+        o.aiMiss = this.rng() < (1 - k) * .14 + (ult ? .08 : 0) + clamp((Math.abs(this.pred.x - o.x) - 1.5) * .09, 0, .3) * (1.2 - k)
+          + clamp((this.rally - 20) * .012, 0, .4); // 超過 20 拍會累,避免無限對打
         if (this.decoys.length && this.rng() < .5 - .15 * k) o.aiErr = (predict(this.decoys[0], 0).x - this.pred.x);
         if (o.meter >= 100 && this.rng() < .3 + .4 * k) o.aiUlt = .25;
       }
@@ -171,6 +187,7 @@
         else p.tx = incoming ? this.pred.x + p.aiErr - .45 * d * (p.aiErr ? 0 : 1) : p.x + (b.x * .25 - p.x) * .6;
         if (p.aiUlt > 0 && (p.aiUlt -= dt) <= 0) this.useUlt(p.side);
       }
+      if (p.manual) return this.steer(p, dt);
       p.tx = clamp(p.tx, -5.4, 5.4);
       const stuck = p.stun > 0 || p.air > 0, spd = p.c.spd * (p.slow > 0 ? .45 : 1);
       const want = stuck ? 0 : clamp((p.tx - p.x) * 12, -spd, spd), acc = (p.oil > 0 ? 7 : 70) * dt;
@@ -179,6 +196,19 @@
         const tz = incoming ? -d * clamp(Math.abs(this.pred.z) + .4, 5, 13) : -d * 12.1;
         p.z += clamp(tz - p.z, -spd * dt, spd * dt);
       }
+    }
+
+    // 搖桿:前後左右自由跑,自己發球時站定
+    steer(p, dt) {
+      const stuck = p.stun > 0 || p.air > 0 || (this.state === 'serve' && this.server === p.side), spd = stuck ? 0 : p.c.spd * (p.slow > 0 ? .45 : 1), acc = (p.oil > 0 ? 7 : 120) * dt, d = dirOf(p.side);
+      p.vx += clamp(p.mx * spd - p.vx, -acc, acc); p.vz += clamp(p.mz * spd - p.vz, -acc, acc);
+      p.x = p.tx = clamp(p.x + p.vx * dt, -5.6, 5.6);
+      const f = clamp(-(p.z + p.vz * dt) * d, 1.2, 13.4); p.z = -d * f;
+      if (this.state !== 'rally' || this.ball.last === p.side) { p.meet = null; return; }
+      const n = meet(this.ball, p, this.now, this.rally === 1);
+      // 球已經到身邊時保留最早的時間,按太晚才會算晚
+      if (!p.meet || n.t > this.now + 1e-6 || p.meet.t > this.now) p.meet = n;
+      if (p.swing) p.swing.at = p.meet.t;
     }
 
     contact(p) {
@@ -191,13 +221,14 @@
       }
       const s = p.swing;
       if (s && this.now >= s.at) {
+        if (p.manual) s.aim = this.aimOf(p);
         p.swing = null;
         if (dx < p.c.reach && dz < 2.4) this.hit(p, s.aim, s.q);
         else if (dx < lunge && dz < 2.8) { p.x += Math.sign(b.x - p.x) * .5; this.emit('dive', { side: p.side }); this.hit(p, s.aim, Math.min(s.q, .35)); }
         else { p.cool = .3; this.emit('whiff', { side: p.side }); }
         return;
       }
-      if (p.chicks > 0 && this.now > this.pred.t + .16) {
+      if (p.chicks > 0 && !(p.manual && p.swing) && this.now > this.pred.t + .16) {
         p.chicks--; b.y = Math.max(b.y, .6); b.ax = 0; b.heavy = false; b.fx = ''; this.decoys = [];
         launch(b, this.rnd(-2.5, 2.5), dirOf(p.side) * 8, 11.5); b.last = p.side; this.emit('chicksave', { side: p.side, x: b.x, z: b.z });
         this.afterHit(p, .2, false);

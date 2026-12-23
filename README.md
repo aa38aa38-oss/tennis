@@ -4,7 +4,7 @@
 
 線上玩:https://aa38aa38-oss.github.io/tennis/
 
-- 操作:左右拖曳跑位,外圈縮到內圈時往上滑擊球,能量集滿後按右下角放大絕。
+- 操作:左手推虛擬搖桿前後左右跑位,外圈縮到內圈時右手點「打擊」,能量集滿後點上方按鈕放大絕。電腦用方向鍵或 WASD 移動、空白鍵擊球、X 放大絕。
 - 本機執行:`python -m http.server 8765`,打開 http://localhost:8765
 - 美術:Gemini 原圖分類放在 `art_src/`(角色動作表、大絕特寫、劇情圖卡、球場),執行 `python tools/prep.py` 轉成 `assets/`。
 - 配樂:`music.js` 即時合成,沒有音檔。
