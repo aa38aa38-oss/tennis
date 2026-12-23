@@ -59,6 +59,8 @@
       const x = ac.createGain(); x.gain.value = .5; x.connect(master); for (const [k, n] of [[0, 57], [.12, 60], [.24, 64], [.36, 69], [.5, 76]]) for (const m of [0, 7]) osc('sawtooth', hz(n + m), t + k, k === .5 ? .9 : .13, .16, x);
       osc('sawtooth', 90, t + .5, .9, .2, x, 900);
     },
+    // 殺球:瞬間壓低音樂,讓擊球聲跳出來
+    duck() { if (!ac || !on) return; const t = ac.currentTime, g = bus.gain; g.cancelScheduledValues(t); g.setValueAtTime(.3, t); g.setValueAtTime(.3, t + .18); g.linearRampToValueAtTime(1, t + .6); },
     // 測試用:離線算出一段,回傳音量
     async probe(name, sec) { const o = new OfflineAudioContext(1, 44100 * sec, 44100), keep = [ac, master, bus, dist, noise]; setup(o); master.gain.value = .42; let t = 0, i = 0; while (t < sec) { tick(SONGS[name], i++, t); t += 15 / SONGS[name].bpm; } [ac, master, bus, dist, noise] = keep; const b = (await o.startRendering()).getChannelData(0); let p = 0, e = 0; for (const v of b) { p = Math.max(p, Math.abs(v)); e += v * v; } return { peak: +p.toFixed(2), rms: +Math.sqrt(e / b.length).toFixed(3) }; },
   };

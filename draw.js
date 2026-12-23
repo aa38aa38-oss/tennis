@@ -1,7 +1,7 @@
 // 畫面:投影、球場、雞(有 Gemini 圖用圖,沒有就用程式畫的暫代版)、特效
 (function () {
   'use strict';
-  const { HW, HL, NET, CHARS } = Engine, INK = '#24130c', TAU = Math.PI * 2;
+  const { HW, HL, clamp, perfectWin } = Engine, INK = '#24130c', TAU = Math.PI * 2;
   const COL = {
     rooster: ['#f7efe0', '#f09a2c', '#e03127', '#f09a2c'], hen: ['#b98357', '#8f5d3a', '#e03127', '#8d6bb8'], egg: ['#ffffff', '#f3e3c8', '#e03127', '#4aa3df'],
     turkey: ['#6b3a22', '#c23b2b', '#d94b3a', '#e2792b'], chick: ['#ffd93b', '#ffc400', '#ffd93b', '#ff8a1f'], fried: ['#d98a2b', '#b9661a', '#8a4310', '#ffcf5a'],
@@ -14,7 +14,12 @@
     oven: { name: '烤爐競技場', sky: '#3b0d08', out: '#5e1d12', out2: '#54180e', court: '#b8402a', in2: '#ab3823' },
   };
   const ART = window.ART || {}, IMG = {};
-  for (const id in ART) for (const k in ART[id]) if (k !== 'ult') { const i = new Image(); i.src = ART[id][k].src; IMG[id + k] = i; }
+  for (const id in ART) for (const k in ART[id]) if (k !== 'ult' && k !== 'mv') { const i = new Image(); i.src = ART[id][k].src; IMG[id + k] = i; }
+
+  // 跑步和殺球動作圖比較大,上場前才載入
+  function load(id) { const k = id + 'mv', M = ART[id] && ART[id].mv; if (!M || IMG[k]) return; const i = IMG[k] = new Image(); i.src = M.src; if (i.decode) i.decode().catch(() => { }); }
+  const SIZE = { chick: .74, egg: .97, turkey: 1.05, roast: 1.05, muscle: 1.18, fat: 1.24 }, LEFTY = { egg: 1, turkey: 1 };
+  const STEP = .62, CALM = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
 
   // top:圖中地面開始的高度比例,用來對齊球場後緣
   const CART = window.COURT_ART || {}, CIMG = {}, TOP = { farm: .205, market: .23, oven: .2 };
@@ -63,6 +68,11 @@
     if (a && i && i.complete && i.naturalWidth) { const s = h / ART[id].fi.h; c.drawImage(i, -a.ax * s, -a.h * s, a.w * s, a.h * s); }
     else { c.save(); c.scale(h / 108, h / 108); doodle(c, id, back, sw); c.restore(); }
   }
+  // 動作圖 r0-r3 側面跑、b0-b1 背面跑、j0-j1 殺球;還沒載入就回傳 false
+  function pose(c, id, k, h, flip) {
+    const M = ART[id] && ART[id].mv, i = IMG[id + 'mv']; if (!M || !i || !i.complete || !i.naturalWidth) return false;
+    const [x, y, w, ht, ax, ay] = M.f[k], s = h / ART[id].fi.h / M.k; if (flip) c.scale(-1, 1); c.drawImage(i, x, y, w, ht, -ax * s, -ay * s, w * s, ht * s); return true;
+  }
   const pc = {};
   function portrait(id) {
     if (ART[id] && ART[id].fi) return ART[id].fi.src;
@@ -71,7 +81,8 @@
   }
 
   class View {
-    constructor(cv) { this.cv = cv; this.c = cv.getContext('2d'); this.fx = []; this.trail = []; this.shake = 0; this.t = 0; this.theme = 'farm'; this.resize(); }
+    constructor(cv) { this.cv = cv; this.c = cv.getContext('2d'); this.fx = []; this.trail = []; this.t = 0; this.theme = 'farm'; this.reset(); this.resize(); }
+    reset() { this.fx = []; this.trail = []; this.an = [{}, {}]; this.held = false; this.shake = this.punch = this.flash = this.zap = this.px = this.py = 0; }
     resize() {
       const r = this.cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
       this.W = r.width || 375; this.H = r.height || 700; this.d = d; this.cv.width = this.W * d; this.cv.height = this.H * d;
@@ -109,22 +120,35 @@
     }
     add(o) { this.fx.push(Object.assign({ t: 0, life: .5 }, o)); }
     burst(x, y, z, col, n) { for (let i = 0; i < n; i++) this.add({ k: 'p', x, y, z, vx: (Math.random() - .5) * 9, vy: Math.random() * 7, vz: (Math.random() - .5) * 9, col, life: .35 + Math.random() * .3, r: .1 + Math.random() * .13 }); }
-    text(x, z, s, col) { this.add({ k: 't', x, y: 2.6, z, s, col, life: .8 }); }
+    // id:文字要顯示在哪隻雞頭上,依體型決定高度
+    text(x, z, s, col, n, id) { this.add({ k: 't', x, y: 2.6, z, s, col, n: n || 26, up: 3.3 * (SIZE[id] || 1) - 1.2 + (n > 30 ? 1.2 : 0), life: .8 }); }
+    // 擊球特效:火花、揮拍弧線;殺球再加集中線、鏡頭推近和閃光
+    impact(e, p) {
+      const big = e.smash || e.ult, col = big ? '#ffc531' : e.perfect ? '#7dff5a' : '#fff8e7', q = this.pj(e.x, e.y, e.z), sz = SIZE[p.id] || 1, hand = (LEFTY[p.id] ? -1 : 1) * (p.side ? -1 : 1);
+      this.add({ k: 'a', x: p.x, y: 1.5 * sz, z: p.z, r: (big ? 2.7 : 2) * sz, hand, up: p.side ? -1 : 1, col: big ? '#fff3b0' : '#fff8e7', life: big ? .26 : .18 });
+      this.add({ k: 'r', x: e.x, y: e.y, z: e.z, r: big ? 4.2 : e.perfect ? 2.8 : 1.5, col, life: .32 });
+      this.add({ k: 's', x: e.x + hand * (big ? .8 : .6), y: Math.max(e.y, 1.3) + (big ? 1.1 : .5), z: e.z, r: big ? 1.9 : e.perfect ? 1.4 : .9, a: Math.random() * TAU, col, life: big ? .24 : .15 });
+      this.burst(e.x, e.y, e.z, col, big ? 24 : e.perfect ? 12 : 5); this.px = q.x; this.py = q.y;
+      this.shake = Math.max(this.shake, big ? 13 : e.perfect ? 4 : e.side ? 0 : 2); this.punch = Math.max(this.punch, big ? 1 : e.perfect ? .3 : 0);
+      if (e.smash) { this.zap = .34; this.flash = .09; }
+    }
 
     draw(m, dt) {
       const c = this.c, W = this.W, H = this.H; this.t += dt; if (!this.bg) this.court();
-      c.setTransform(this.d, 0, 0, this.d, 0, 0); this.shake = Math.max(0, this.shake - dt * 22);
-      const sh = this.shake; c.translate((Math.random() - .5) * sh, (Math.random() - .5) * sh); c.drawImage(this.bg, 0, 0, W, H);
+      c.setTransform(this.d, 0, 0, this.d, 0, 0); this.shake = CALM ? 0 : Math.max(0, this.shake - dt * 26); this.punch = CALM ? 0 : Math.max(0, this.punch - dt * 4);
+      const sh = this.shake, zm = 1 + this.punch * this.punch * .07; if (sh) c.drawImage(this.bg, 0, 0, W, H);
+      c.translate((Math.random() - .5) * sh, (Math.random() - .5) * sh); c.translate(this.px, this.py); c.scale(zm, zm); c.translate(-this.px, -this.py); c.drawImage(this.bg, 0, 0, W, H);
       const b = m.ball, me = m.p[0];
       for (const p of m.p) if (p.oil > 0) { c.globalAlpha = Math.min(.75, p.oil); const d = p.side ? 1 : -1; for (let i = 0; i < 9; i++) { const q = this.pj(Math.sin(i * 2.4) * 4, 0, d * (3 + i * 1.25)); c.fillStyle = i % 2 ? '#e0a01e' : '#c98412'; c.beginPath(); c.ellipse(q.x, q.y, q.s * (1.3 + Math.sin(this.t * 4 + i) * .1), q.s * .75, 0, 0, TAU); c.fill(); } c.globalAlpha = 1; }
-      // 擊球時機圈
+      // 擊球時機圈;高吊球和弱球是金色,可以殺球
+      let kill = null;
       if (m.state === 'rally' && b.last === 1 && m.pred && !m.pred.out && !m.decoys.length && me.blind <= 0 && me.ai === null && (!me.manual || me.meet)) {
-        const g = me.manual ? me.meet : m.pred, left = g.t - m.now, q = this.pj(g.x, 0, Math.max(g.z, -13)), R = q.s * .75, ok = Math.abs(left) < .1;
-        c.lineWidth = 4; c.strokeStyle = '#fff8e7'; c.beginPath(); c.ellipse(q.x, q.y, R, R * .6, 0, 0, TAU); c.stroke();
-        const k = 1 + Math.max(0, left) * 3; c.lineWidth = ok ? 8 : 5; c.strokeStyle = ok ? '#7dff5a' : left < .45 ? '#ffc531' : 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(q.x, q.y, R * k, R * .6 * k, 0, 0, TAU); c.stroke();
+        const g = me.manual ? me.meet : m.pred, left = g.t - m.now, q = this.pj(g.x, 0, Math.max(g.z, -13)), ch = b.chance && !me.armed, R = q.s * (ch ? .95 : .75), ok = Math.abs(left) < perfectWin(me); if (ch) kill = [q.x, q.y + R * .6 + 26];
+        c.lineWidth = ch ? 6 : 4; c.strokeStyle = ch ? '#ffc531' : '#fff8e7'; c.beginPath(); c.ellipse(q.x, q.y, R, R * .6, 0, 0, TAU); if (ch) { c.fillStyle = `rgba(255,197,49,${.35 + .2 * Math.sin(this.t * 16)})`; c.fill(); } c.stroke();
+        const k = 1 + clamp(left, 0, .8) * 3; c.lineWidth = ok ? 8 : 5; c.strokeStyle = ok ? '#7dff5a' : ch && left < .27 ? '#ff7a1f' : left < .45 ? '#ffc531' : 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(q.x, q.y, R * k, R * .6 * k, 0, 0, TAU); c.stroke();
       }
-      const list = [{ z: 0, f: () => this.net(c) }, ...m.p.map(p => ({ z: p.z, f: () => this.player(c, m, p) })), { z: b.z, f: () => this.ball(c, b, true) }, ...m.decoys.map(d => ({ z: d.z, f: () => this.ball(c, d, false) }))];
-      for (const p of m.p) for (let i = 0; i < p.chicks; i++) { const z = p.side ? 13.6 : -13.6; list.push({ z, f: () => { const q = this.pj((i - 1) * 2.4 + Math.sin(this.t * 5 + i) * .4, 0, z); c.save(); c.translate(q.x, q.y - Math.abs(Math.sin(this.t * 11 + i)) * 7); chicken(c, 'chick', !p.side, 0, q.s * 1.7); c.restore(); } }); }
+      const list = [{ z: 0, f: () => this.net(c) }, ...m.p.map(p => ({ z: p.z, f: () => this.player(c, m, p, dt) })), { z: b.z, f: () => this.ball(c, b, true) }, ...m.decoys.map(d => ({ z: d.z, f: () => this.ball(c, d, false) }))];
+      for (const p of m.p) for (let i = 0; i < p.chicks; i++) { const z = p.side ? 13.6 : -13.6; list.push({ z, f: () => { const q = this.pj((i - 1) * 2.4 + Math.sin(this.t * 5 + i) * .4, 0, z); c.save(); c.translate(q.x, q.y - Math.abs(Math.sin(this.t * 11 + i)) * 7); if (!pose(c, 'chick', 'r' + (Math.floor(this.t * 14 + i) & 3), q.s * 1.7, Math.cos(this.t * 5 + i) < 0)) chicken(c, 'chick', !p.side, 0, q.s * 1.7); c.restore(); } }); }
       // 影子先畫;分身蛋沒有影子
       { const q = this.pj(b.x, 0, b.z); c.fillStyle = 'rgba(20,8,4,.5)'; c.beginPath(); c.ellipse(q.x, q.y, q.s * .3, q.s * .17, 0, 0, TAU); c.fill(); }
       list.sort((a, z) => z.z - a.z).forEach(o => o.f());
@@ -132,37 +156,78 @@
         const e = this.fx[i]; e.t += dt; if (e.t > e.life) { this.fx.splice(i, 1); continue; } const k = e.t / e.life;
         if (e.k === 'p') { e.vy -= 14 * dt; e.x += e.vx * dt; e.y = Math.max(0, e.y + e.vy * dt); e.z += e.vz * dt; const q = this.pj(e.x, e.y, e.z); c.globalAlpha = 1 - k; c.fillStyle = e.col; c.beginPath(); c.arc(q.x, q.y, q.s * e.r, 0, TAU); c.fill(); }
         if (e.k === 'r') { const q = this.pj(e.x, e.y || 0, e.z); c.globalAlpha = 1 - k; c.lineWidth = 6; c.strokeStyle = e.col; c.beginPath(); c.ellipse(q.x, q.y, q.s * e.r * k, q.s * e.r * k * .6, 0, 0, TAU); c.stroke(); }
-        if (e.k === 't') { const q = this.pj(e.x, e.y, e.z); c.globalAlpha = Math.min(1, (1 - k) * 3); this.label(c, e.s, Math.max(60, Math.min(W - 60, q.x)), q.y - q.s * 2 - k * 26, 26, e.col); }
+        if (e.k === 't') { const q = this.pj(e.x, e.y, e.z); c.globalAlpha = Math.min(1, (1 - k) * 3); this.label(c, e.s, clamp(q.x, e.n * 2.3, W - e.n * 2.3), q.y - q.s * e.up - k * 26, e.n * (1 + .7 * Math.max(0, 1 - e.t * 9)), e.col); }
+        if (e.k === 'd') { const q = this.pj(e.x, 0, e.z); c.globalAlpha = (1 - k) * .55; c.fillStyle = e.col; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(q.x + s * q.s * .4 * k - e.vx * k * q.s, q.y - q.s * .25 * k, q.s * (.14 + .3 * k) * e.r, q.s * (.1 + .2 * k) * e.r, 0, 0, TAU); c.fill(); } }
+        if (e.k === 's') { const q = this.pj(e.x, e.y, e.z), R = q.s * e.r * (.55 + .45 * Math.min(1, k * 4)); c.globalAlpha = 1 - k * k; for (const [f, col] of [[1, e.col], [.6, '#fff']]) { c.beginPath(); for (let j = 0; j < 16; j++) { const a = e.a + j * TAU / 16, l = R * f * (j % 2 ? .36 : j % 4 ? .72 : 1); c.lineTo(q.x + Math.cos(a) * l, q.y + Math.sin(a) * l); } c.closePath(); c.fillStyle = col; c.fill(); } }
+        if (e.k === 'a') { const q = this.pj(e.x, e.y, e.z), R = q.s * e.r, u = Math.min(1, k * 2.2); c.save(); c.globalAlpha = (1 - k) * .85; c.translate(q.x, q.y); c.scale(e.hand, e.up); c.beginPath(); c.arc(0, 0, R, .5, .5 - 3.4 * u, true); c.arc(-R * .12, R * .14, R * .8, .5 - 3.4 * u, .5); c.closePath(); c.fillStyle = e.col; c.fill(); c.restore(); }
         c.globalAlpha = 1;
       }
+      if (kill) this.label(c, '殺!', kill[0], kill[1], 24 + Math.sin(this.t * 16) * 2, '#ffc531');
+      if (this.zap > 0) this.focus(c, dt);
       if (me.blind > 0) this.fan(c, W / 2, H * .5, H * .5, Math.min(1, me.blind * 3));
       const o = m.p[1]; if (o.blind > 0) { const q = this.pj(o.x, 0, o.z - 1); this.fan(c, q.x, q.y, q.s * 2.6, Math.min(.9, o.blind * 3)); }
       for (const p of m.p) if (p.slow > 0) { const q = this.pj(p.x, 0, p.z); ['吃飽沒?', '穿外套!', '早點睡!', '坐有坐相!', '又在滑手機!'].forEach((s, i) => { const a = this.t * 1.6 + i * TAU / 5; this.label(c, s, Math.max(48, Math.min(W - 48, q.x + Math.cos(a) * W * .24)), q.y - q.s * 1.8 + Math.sin(a) * q.s * 1.9, 17, '#ffd6f2'); }); }
       if (m.state === 'serve' && m.server === 0 && me.ai === null) { const q = this.pj(me.x, 0, me.z), g = m.gauge(), x = q.x > W * .5 ? q.x - q.s * 2.4 : q.x + q.s * 2.2, y = q.y; c.fillStyle = INK; c.fillRect(x - 9, y - 112, 26, 116); c.fillStyle = '#5b3b2b'; c.fillRect(x - 4, y - 107, 16, 106); c.fillStyle = g > .93 ? '#7dff5a' : '#ffc531'; c.fillRect(x - 4, y - 1 - 106 * g, 16, 106 * g); }
     }
+    // 殺球集中線和閃光
+    focus(c, dt) {
+      this.zap -= dt; this.flash -= dt; if (CALM) return; const { W, H, px, py } = this, k = clamp(this.zap / .34, 0, 1), n = 54, o = Math.floor(this.t * 24) % 3 * .04; c.save();
+      if (this.flash > 0) { c.globalAlpha = .3 * this.flash / .09; c.fillStyle = '#fff'; c.fillRect(-20, -20, W + 40, H + 40); }
+      c.globalAlpha = k * .8; c.fillStyle = '#fff8e7'; c.beginPath();
+      for (let i = 0; i < n; i++) { const a = i / n * TAU + o + (i * 7 % 5) * .02, r = H * (.2 + .2 * (i * 13 % 7) / 7 + (1 - k) * .3), w = .006 + .006 * (i * 5 % 4); c.moveTo(px + Math.cos(a) * r, py + Math.sin(a) * r); c.lineTo(px + Math.cos(a - w) * H * 1.3, py + Math.sin(a - w) * H * 1.3); c.lineTo(px + Math.cos(a + w) * H * 1.3, py + Math.sin(a + w) * H * 1.3); c.closePath(); }
+      c.fill(); c.restore();
+    }
     label(c, s, x, y, z, col) { c.font = `900 ${z}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`; c.textAlign = 'center'; c.lineWidth = z * .28; c.lineJoin = 'round'; c.strokeStyle = INK; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); }
     fan(c, x, y, r, al) { c.save(); c.globalAlpha = al; c.translate(x, y); c.strokeStyle = INK; c.lineWidth = 4; for (let i = -6; i <= 6; i++) { c.save(); c.rotate(i * .25 + Math.sin(this.t * 7) * .03); c.fillStyle = i % 2 ? '#ff7a1f' : '#c8321f'; c.beginPath(); c.ellipse(0, -r * .55, r * .15, r * .5, 0, 0, TAU); c.fill(); c.stroke(); c.fillStyle = '#ffd34d'; c.beginPath(); c.ellipse(0, -r * .84, r * .07, r * .1, 0, 0, TAU); c.fill(); c.stroke(); c.restore(); } c.restore(); }
     net(c) { const a = this.pj(-HW - .6, 0, 0), b = this.pj(HW + .6, 0, 0), h = a.s * .95; c.fillStyle = 'rgba(30,18,12,.42)'; c.fillRect(a.x, a.y - h, b.x - a.x, h); c.strokeStyle = 'rgba(255,248,231,.5)'; c.lineWidth = 1; c.beginPath(); for (let x = a.x; x < b.x; x += 9) { c.moveTo(x, a.y - h); c.lineTo(x, a.y); } for (let y = 0; y < h; y += 7) { c.moveTo(a.x, a.y - y); c.lineTo(b.x, a.y - y); } c.stroke(); c.fillStyle = '#fff8e7'; c.fillRect(a.x, a.y - h - 3, b.x - a.x, 6); c.fillStyle = INK; c.fillRect(a.x - 5, a.y - h - 7, 7, h + 9); c.fillRect(b.x - 2, a.y - h - 7, 7, h + 9); }
     ball(c, b, real) {
-      const q = this.pj(b.x, b.y, b.z), r = Math.max(6, q.s * .24), fire = b.fx === 'rooster' || b.fx === 'turkey' || b.fx === 'roast' || b.fx === 'muscle';
+      const q = this.pj(b.x, b.y, b.z), r = Math.max(6, q.s * .24), kill = b.kind === 'smash', fire = kill || b.fx === 'rooster' || b.fx === 'turkey' || b.fx === 'roast' || b.fx === 'muscle', T = this.trail; let st = 1, an = 0;
       if (real) {
-        this.trail.push([q.x, q.y]); if (this.trail.length > 11) this.trail.shift();
-        this.trail.forEach((t, i) => { const k = i / this.trail.length; c.globalAlpha = k * (fire ? .85 : .35); c.fillStyle = fire ? (b.fx === 'muscle' ? '#6fd3ff' : i % 2 ? '#ff6a1f' : '#ffc531') : '#fff8e7'; c.beginPath(); c.arc(t[0], t[1], r * k * (fire ? 2 : .9), 0, TAU); c.fill(); }); c.globalAlpha = 1;
+        const o = T[T.length - 2], v = Math.hypot(b.vx, b.vz); if (o && v > 20 && !this.held) { st = Math.min(1.8, 1 + (v - 20) * .04); an = Math.atan2(q.y - o[1], q.x - o[0]); } // 快球沿著飛行方向拉長
+        T.push([q.x, q.y]); while (T.length > (kill ? 16 : 11)) T.shift();
+        T.forEach((t, i) => { const k = i / T.length; c.globalAlpha = k * (fire ? .85 : .35); c.fillStyle = kill ? (i % 3 ? '#ffe14a' : '#ffffff') : fire ? (b.fx === 'muscle' ? '#6fd3ff' : i % 2 ? '#ff6a1f' : '#ffc531') : '#fff8e7'; c.beginPath(); c.arc(t[0], t[1], r * k * (fire ? 2 : .9), 0, TAU); c.fill(); }); c.globalAlpha = 1;
       }
       c.lineWidth = 3; c.strokeStyle = INK; c.beginPath();
-      if (b.fx === 'egg') { c.ellipse(q.x, q.y, r * 1.05, r * 1.4, this.t * 9, 0, TAU); c.fillStyle = '#fff3d6'; } else { c.arc(q.x, q.y, r, 0, TAU); c.fillStyle = '#d8f03a'; }
+      if (b.fx === 'egg') { c.ellipse(q.x, q.y, r * 1.05, r * 1.4, this.t * 9, 0, TAU); c.fillStyle = '#fff3d6'; } else { c.ellipse(q.x, q.y, r * st, r / Math.sqrt(st), an, 0, TAU); c.fillStyle = '#d8f03a'; }
       c.fill(); c.stroke();
     }
-    player(c, m, p) {
-      const q = this.pj(p.x, 0, p.z), h = q.s * (p.side ? 3.15 : 3.3) * ({ chick: .74, egg: .97, turkey: 1.05, roast: 1.05, muscle: 1.18, fat: 1.24 }[p.id] || 1), run = Math.min(1, Math.hypot(p.vx, p.vz) / 4);
-      const air = p.air > 0 ? Math.sin(Math.PI * (1 - p.air / .85)) * h * .7 : 0;
-      c.fillStyle = 'rgba(20,8,4,.38)'; c.beginPath(); c.ellipse(q.x, q.y, h * .27, h * .1, 0, 0, TAU); c.fill();
+    // 依實際跑動的距離換格,腳步才不會打滑;踩地時揚起塵土
+    animate(p, dt) {
+      const a = this.an[p.side], dx = p.x - a.x, dz = p.z - a.z, l = Math.hypot(dx, dz), sz = SIZE[p.id] || 1; a.x = p.x; a.z = p.z;
+      if (!(l < 1)) { a.vx = a.vz = a.d = a.n = 0; a.run = false; return; } // 第一格,或重新站位
+      const k = Math.min(1, dt * 18); a.vx += (dx / dt - a.vx) * k; a.vz += (dz / dt - a.vz) * k;
+      const vx = Math.abs(a.vx), vz = Math.abs(a.vz), was = a.run; a.run = Math.hypot(vx, vz) > (was ? .7 : 1.3) && p.air <= 0 && p.stun <= 0;
+      if (!a.run) { a.d = a.n = 0; return; }
+      const flip = vx > .4 ? a.vx < 0 : a.flip, turn = was && flip !== a.flip; a.flip = flip;
+      a.side = p.side === 1 || vx > vz * (a.side ? .75 : 1.15); a.d += l / sz * (!a.side && a.vz < 0 ? -1 : 1); // 往後退時腳步倒著放
+      const n = Math.floor(a.side ? a.d / STEP / 4 + .5 : a.d / 1.25 + .5); if (n !== a.n || turn) this.add({ k: 'd', x: p.x, z: p.z, vx: a.vx * .06, r: sz * (turn ? 1.8 : 1), col: '#f6dcb4', life: turn ? .42 : .32 }); a.n = n;
+    }
+    player(c, m, p, dt) {
+      const q = this.pj(p.x, 0, p.z), h = q.s * (p.side ? 3.15 : 3.3) * (SIZE[p.id] || 1), back = p.side === 0, hand = (LEFTY[p.id] ? -1 : 1) * (back ? 1 : -1), a = this.an[p.side], s = p.swing;
+      if (dt && !this.held) this.animate(p, dt);
+      let key = '', flip = false, lift = 0, rot = 0, sx = 1, sy = 1, sw = 0;
+      const wait = s ? s.at - m.now : 9, jump = s && s.smash, mine = m.state === 'rally' && m.ball.last !== p.side && m.pred && !m.pred.out;
+      if (jump) a.J = clamp((p.meet ? p.meet.y : 2) - 1.8, .4, 1.1) * q.s; // 球越高跳越高
+      const squat = v => { sx = 1 + .07 * v; sy = 1 - .1 * v; rot = .1 * v * hand; };
+      if (p.air > 0) { lift = Math.sin(Math.PI * (1 - p.air / .85)) * h * .7; rot = Math.sin(this.t * 20) * .3; }
+      else if (p.stun > 0) rot = Math.sin(this.t * 16) * .1;
+      else if (p.smashT > 0) { const u = 1 - p.smashT / .42; lift = (a.J || 0) * Math.max(0, 1 - (u / .7) ** 2); if (u < .74) { key = 'j1'; rot = -.12 * (1 - u) ** 3 * hand; } else { sy = .9; sx = 1.08; } }
+      else if (jump && wait < .24) { key = 'j0'; lift = a.J * Math.sin((1 - clamp(wait / .24, 0, 1)) * Math.PI / 2); }
+      else if (p.anim > (a.run ? .13 : .04)) { const k = (p.anim / .32) ** 2; sw = 1; rot = -.14 * k * hand; sx = 1 + .1 * k; sy = 1 - .07 * k; }
+      else if (s && wait < .05) { sw = 1; squat(1); }
+      else {
+        if (a.run && a.side) { key = 'r' + [3, 0, 1, 2][Math.floor(a.d / STEP) & 3]; flip = a.flip; rot = a.vx * .006; }
+        else if (a.run) { const f = a.d / 1.25 + .5; key = 'b' + (Math.floor(f) & 1); lift = Math.abs(Math.cos(Math.PI * f)) * h * .06; rot = a.vx * .014 + (Math.floor(f) & 1 ? .035 : -.035); }
+        else { const k = Math.sin(this.t * 6) * .02; sx = 1 - k; sy = 1 + k; }
+        if (s) squat(Math.min(1, (m.now - s.from) / .09)); else if (p.ai !== null && mine && Math.abs(m.pred.x - p.x) < 2.5) squat(clamp(1 - (m.pred.t - m.now) / .18, 0, 1)); // 出手前先蹲一下蓄力
+        if (a.run && !IMG[p.id + 'mv']) lift = Math.abs(Math.sin(this.t * 15)) * h * .06;
+      }
+      const sh = 1 - Math.min(.45, lift / h * .6); c.fillStyle = 'rgba(20,8,4,.38)'; c.beginPath(); c.ellipse(q.x, q.y, h * .27 * sh, h * .1 * sh, 0, 0, TAU); c.fill();
       if (p.armed) { c.strokeStyle = '#ffc531'; c.lineWidth = 6; c.beginPath(); c.ellipse(q.x, q.y, h * (.36 + Math.sin(this.t * 14) * .04), h * .15, 0, 0, TAU); c.stroke(); }
-      c.save(); c.translate(q.x, q.y - air - Math.abs(Math.sin(this.t * 15)) * run * h * .06);
-      const sq = Math.sin(this.t * 6) * .02 * (1 - run), sw = p.anim > 0 ? p.anim / .32 : 0; c.rotate(p.vx * .018 + (p.air > 0 ? Math.sin(this.t * 20) * .3 : 0) + (p.stun > 0 ? Math.sin(this.t * 16) * .1 : 0)); c.scale(1 - sq + sw * .06, 1 + sq - sw * .05);
-      chicken(c, p.id, p.side === 0, sw, h); c.restore();
+      c.save(); c.translate(q.x, q.y - lift); c.rotate(rot); c.scale(sx, sy);
+      if (!key || !pose(c, p.id, key, h, flip)) chicken(c, p.id, back, key[0] === 'j' ? 1 : sw, h); c.restore();
       if (p.stun > 0) for (let i = 0; i < 4; i++) { const a = this.t * 6 + i * TAU / 4; this.label(c, '★', q.x + Math.cos(a) * h * .3, q.y - h * 1.02 + Math.sin(a) * 7, 18, '#ffc531'); }
     }
   }
-  window.Draw = { View, portrait, chicken, THEMES, COL };
+  window.Draw = { View, portrait, load, THEMES, COL };
 })();

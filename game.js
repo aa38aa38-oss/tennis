@@ -1,12 +1,12 @@
 // 流程:選單、劇情、8 強賽、操作、音效
 (function () {
   'use strict';
-  const { Match, CHARS } = Engine, { View, portrait, THEMES } = Draw, ART = window.ART || {}, SA = window.STORY_ART || {};
+  const { Match, CHARS, perfectWin } = Engine, { View, portrait, THEMES } = Draw, ART = window.ART || {}, SA = window.STORY_ART || {};
   const $ = s => document.querySelector(s), ids = Object.keys(CHARS), ui = $('#ui'), hud = $('#hud'), cut = $('#cutin'), cv = $('#cv');
   const view = new View(cv);
 
   /* ---------- 存檔 ---------- */
-  let save = { stage: 0, last: 'rooster', cups: 0, mute: false, music: true };
+  let save = { stage: 0, last: 'rooster', cups: 0, mute: false, music: true, vibe: true };
   try { Object.assign(save, JSON.parse(localStorage.getItem('wildchicken') || '{}')); } catch (e) { }
   const store = () => { try { localStorage.setItem('wildchicken', JSON.stringify(save)); } catch (e) { } };
 
@@ -21,56 +21,80 @@
   const STAGES = [
     { id: 'chick', ai: .2, th: 'farm', a: '嘰!要出門比賽,先過我這關!', b: '我跟你去!我可以坐在你的雞冠上。' },
     { id: 'egg', ai: .3, th: 'farm', a: '我一天只下一顆蛋,今天為你破例下三顆。', b: '好啦,我加入。便當我帶,都是蛋。' },
-    { id: 'hen', ai: .38, th: 'farm', a: '打什麼球?你吃飽沒?外套穿了沒?', b: '不放心你們,阿嬤一起去。' },
-    { id: 'turkey', ai: .46, th: 'market', a: '每年十一月我都活下來了,你算老幾?', b: '你比感恩節還可怕。算我一份!' },
-    { id: 'muscle', ai: .54, th: 'market', a: '雞胸肉,我自己練的。', b: '你的心,比我的胸還硬。兄弟,走!' },
-    { id: 'fat', ai: .6, th: 'market', a: '等我吃完這碗……好,吃完了,地震要來了。', b: '冠軍宴有吃到飽嗎?有?我加入。' },
-    { id: 'fried', ai: .7, th: 'oven', a: '老闆說贏了就讓我當招牌。我外酥,內也很狠!', b: '原來我只是菜單上的 3 號餐……我要換隊!' },
+    { id: 'hen', ai: .4, th: 'farm', a: '打什麼球?你吃飽沒?外套穿了沒?', b: '不放心你們,阿嬤一起去。' },
+    { id: 'turkey', ai: .5, th: 'market', a: '每年十一月我都活下來了,你算老幾?', b: '你比感恩節還可怕。算我一份!' },
+    { id: 'muscle', ai: .58, th: 'market', a: '雞胸肉,我自己練的。', b: '你的心,比我的胸還硬。兄弟,走!' },
+    { id: 'fat', ai: .65, th: 'market', a: '等我吃完這碗……好,吃完了,地震要來了。', b: '冠軍宴有吃到飽嗎?有?我加入。' },
+    { id: 'fried', ai: .72, th: 'oven', a: '老闆說贏了就讓我當招牌。我外酥,內也很狠!', b: '原來我只是菜單上的 3 號餐……我要換隊!' },
     { id: 'roast', ai: .8, th: 'oven', a: '(他沒有頭,但你感覺到他在瞪你)', b: '(他沒有頭,但你感覺到他哭了)' },
   ];
 
   /* ---------- 音效 ---------- */
-  let ac; Music.enable(save.music);
-  const wake = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); Music.start(ac); } catch (e) { } };
-  function tone(f, f2, d, type, v, at) { if (!ac || save.mute) return; const t = ac.currentTime + (at || 0), o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'square'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d); g.gain.setValueAtTime(v || .12, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); }
+  let ac, out, nz; Music.enable(save.music);
+  const wake = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) mixer(ac); if (ac.state === 'suspended') ac.resume(); Music.start(ac); } catch (e) { } };
+  // 音效都經過壓縮器和柔性限幅,疊很多層也不會破音
+  function mixer(c) { out = c.createDynamicsCompressor(); out.threshold.value = -12; out.ratio.value = 6; out.attack.value = .002; out.release.value = .12; const pre = c.createGain(), lim = c.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) cv[i] = Math.tanh((i / 512 - 1) * 3) * .88; pre.gain.value = 1 / 3; lim.curve = cv; out.connect(pre).connect(lim).connect(c.destination); nz = c.createBuffer(1, c.sampleRate * .5, c.sampleRate); const d = nz.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  function hiss(type, f, f2, d, v, at) { if (!ac || save.mute) return; const t = ac.currentTime + (at || 0), s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nz; q.type = type; q.frequency.setValueAtTime(f, t); q.frequency.exponentialRampToValueAtTime(f2, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(q).connect(g).connect(out); s.start(t, Math.random() * .1); s.stop(t + d); }
+  function tone(f, f2, d, type, v, at) { if (!ac || save.mute) return; const t = ac.currentTime + (at || 0), o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'square'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d); g.gain.setValueAtTime(v || .12, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(out); o.start(t); o.stop(t + d); }
   const SFX = {
-    hit: q => { tone(q > .9 ? 420 : 260, 90, .12, 'triangle', .35); if (q >= .95) tone(1200, 1900, .16, 'square', .06, .02); }, bounce: () => tone(170, 80, .07, 'sine', .25),
+    // 擊球聲分層:拍線的「啪」、球的悶響,完美再加清脆的尾音
+    hit: q => { const p = q >= .95; hiss('bandpass', p ? 2800 : 2000, 800, p ? .07 : .05, p ? .9 : .6); tone(p ? 480 : 250 + q * 110, 110, .11, 'triangle', p ? .55 : .42); tone(105, 55, .08, 'sine', .4); if (p) { hiss('highpass', 3600, 2600, .05, .4); tone(1568, 1760, .24, 'sine', .14, .01); tone(2349, 2637, .18, 'sine', .07, .02); } },
+    smash: p => { hiss('highpass', 1300, 4200, .09, 1); hiss('bandpass', 1900, 420, .14, 1.2); tone(185, 36, .42, 'sine', 1); tone(950, 100, .18, 'sawtooth', .2); hiss('lowpass', 1100, 140, .4, .5, .03); if (p) { tone(1760, 2093, .34, 'sine', .15, .03); tone(2637, 3136, .26, 'sine', .08, .05); } },
+    swing: () => hiss('bandpass', 480, 2300, .14, .75), chance: () => { tone(988, 988, .07, 'square', .09); tone(1319, 1319, .14, 'square', .09, .08); }, thud: () => { tone(140, 40, .2, 'sine', .7); hiss('lowpass', 800, 180, .12, .5); },
+    bounce: () => { tone(170, 80, .07, 'sine', .25); hiss('lowpass', 900, 300, .04, .15); },
     crow: () => { [[520, 640, .14, 0], [700, 760, .12, .16], [640, 980, .3, .3], [980, 520, .5, .6]].forEach(n => tone(n[0], n[1], n[2], 'sawtooth', .13, n[3])); },
     cluck: () => { [0, .12, .24].forEach((a, i) => tone(500 + i * 90, 300, .08, 'sawtooth', .09, a)); }, win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .16, 'square', .1, i * .11)), lose: () => [392, 330, 262].forEach((f, i) => tone(f, f * .94, .22, 'square', .09, i * .17)),
     boom: () => tone(110, 28, .5, 'sawtooth', .35), ui: () => tone(620, 820, .06, 'square', .05),
   };
 
+  /* ---------- 震動 ---------- */
+  const canBuzz = 'vibrate' in navigator && navigator.maxTouchPoints > 0; // iPhone 的瀏覽器不支援
+  const buzz = p => { if (canBuzz && save.vibe) navigator.vibrate(p); };
+
   /* ---------- 比賽 ---------- */
-  let m = null, running = false, acc = 0, prev = 0, ctx = null, cutT = 0;
+  // hold:擊中瞬間停格的秒數,slow:殺球後慢動作的秒數
+  let m = null, running = false, acc = 0, prev = 0, ctx = null, cutT = 0, hold = 0, slow = 0, face = '';
   const HINTS = { 0: '點「打擊」發球', 1: '左手搖桿跑位,右手點打擊' };
   function say(s, small) { const e = $('#msg'); e.classList.remove('go'); e.textContent = s; if (small) { const k = document.createElement('small'); k.textContent = small; e.append(k); } void e.offsetWidth; e.classList.add('go'); }
   // c: { me, op, ai, th, win(), lose(), quit() }
   function startMatch(c) {
-    ctx = c; save.last = c.me; store(); view.theme = c.th; view.resize(); view.fx = []; view.trail = [];
+    ctx = c; save.last = c.me; store(); view.theme = c.th; view.resize(); view.reset(); hold = slow = 0;
     for (const i of [c.me, c.op]) if (ART[i] && ART[i].ult) new Image().src = ART[i].ult;
-    m = new Match({ ids: [c.me, c.op], ai: [null, c.ai], stick: true }); release(); ui.replaceChildren(); hud.hidden = false; cut.hidden = true;
+    Draw.load(c.me); Draw.load(c.op); m = new Match({ ids: [c.me, c.op], ai: [null, c.ai], stick: true }); release(); ui.replaceChildren(); hud.hidden = false; cut.hidden = true;
     $('#n0').textContent = CHARS[c.me].name; $('#n1').textContent = CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; Music.play('match'); Music.level(1); say('開打!', HINTS[m.server]);
   }
   const P = ['0', '15', '30', '40'];
-  function hudUp() { for (const i of [0, 1]) { $('#p' + i).textContent = P[m.pts[i]]; $('#g' + i).textContent = '●'.repeat(m.games[i]) + '○'.repeat(Math.max(0, m.need - m.games[i])); $('#m' + i).style.width = m.p[i].meter + '%'; } const u = $('#ult'), p = m.p[0]; u.className = p.armed ? 'armed' : p.meter >= 100 ? 'ready' : ''; }
+  function hudUp() { for (const i of [0, 1]) { $('#p' + i).textContent = P[m.pts[i]]; $('#g' + i).textContent = '●'.repeat(m.games[i]) + '○'.repeat(Math.max(0, m.need - m.games[i])); $('#m' + i).style.width = m.p[i].meter + '%'; } const u = $('#ult'), p = m.p[0]; u.className = p.armed ? 'armed' : p.meter >= 100 ? 'ready' : ''; hitFace(); }
+  // 打擊鍵:輪到發球、可以殺球、完美時機都直接顯示在按鍵上
+  function hitFace() {
+    const p = m.p[0], serve = m.state === 'serve' && m.server === 0, mine = m.state === 'rally' && m.ball.last === 1 && p.meet, kill = mine && m.ball.chance && !p.armed, now = mine && !p.swing && m.pred && !m.pred.out && Math.abs(p.meet.t - m.now) < perfectWin(p);
+    const f = (kill ? 'kill' : '') + (now ? ' now' : '') + (hitBtn.classList.contains('on') ? ' on' : ''), t = serve ? '發球' : kill ? '殺球!' : '打擊'; if (f + t === face) return; face = f + t; hitBtn.className = f.trim(); hitBtn.textContent = t;
+  }
+  const over = (p, s, col, n) => view.text(p.x, p.z, s, col, n, p.id);
   function events() {
     for (const e of m.ev) {
       const p = e.side !== undefined ? m.p[e.side] : null;
       if (e.t === 'hit') {
-        SFX.hit(e.q); view.add({ k: 'r', x: e.x, y: e.y, z: e.z, r: e.perfect ? 2.6 : 1.4, col: e.perfect ? '#7dff5a' : '#fff8e7', life: .3 });
-        if (e.side === 0 && !e.ult) view.text(p.x, p.z, e.perfect ? '完美!' : e.q > .6 ? '不錯' : '勉強', e.perfect ? '#7dff5a' : '#fff8e7');
-        if (e.ult) { SFX.boom(); view.shake = 14; view.burst(e.x, e.y, e.z, '#ffc531', 26); view.trail = []; }
+        const me = e.side === 0; view.impact(e, p); if (e.smash || e.ult) view.trail = [];
+        // 擊中瞬間停格,打得越好停越久;殺球再接一小段慢動作
+        hold = e.smash ? (e.perfect ? .15 : .12) : e.ult ? .1 : me ? (e.perfect ? .075 : .045) : .025; slow = e.smash ? .28 : 0;
+        if (e.smash) { SFX.smash(e.perfect); Music.duck(); } else SFX.hit(e.q); if (e.ult) SFX.boom();
+        if (me) buzz(e.smash || e.ult ? 45 : e.perfect ? 22 : 12);
+        if (me && !e.ult) e.smash ? over(p, e.perfect ? '完美殺球!' : '殺球!', '#ffc531', 38) : over(p, e.perfect ? '完美!' : e.q > .6 ? '不錯' : '勉強', e.perfect ? '#7dff5a' : '#fff8e7', e.perfect ? 30 : 24);
+        if (!me && m.ball.chance) { SFX.chance(); if (m.rally > 1 && e.kind) over(p, e.kind === 'lob' ? '高吊球!' : '弱球!', '#ffc531'); }
       }
-      if (e.t === 'bounce') { SFX.bounce(); view.burst(e.x, .1, e.z, '#f6d7a5', 6); }
+      if (e.t === 'swing' && e.side === 0) SFX.swing();
+      if (e.t === 'block') over(p, '擋回來了!', '#6fd3ff');
+      if (e.t === 'bounce') { const k = m.ball.kind === 'smash' && m.ball.bounces === 1; k ? SFX.thud() : SFX.bounce(); view.burst(e.x, .1, e.z, '#f6d7a5', k ? 18 : 6); if (k) { view.shake = Math.max(view.shake, 8); for (const r of [2.4, 4.2]) view.add({ k: 'r', x: e.x, y: 0, z: e.z, r, col: '#ffc531', life: r / 10 }); } }
       if (e.t === 'eggbreak') { view.burst(e.x, .1, e.z, '#ffc531', 10); view.text(e.x, e.z, '假的!', '#fff3d6'); }
       if (e.t === 'ult') { showCut(e.id); Music.ult(); }
       if (e.t === 'quake') { view.shake = 26; SFX.boom(); }
-      if (e.t === 'knock') { view.text(p.x, p.z, '轟退!', '#6fd3ff'); view.shake = 12; }
-      if (e.t === 'whiff') view.text(p.x, p.z, '揮空', '#ffb3a8');
-      if (e.t === 'early' && e.side === 0) view.text(p.x, p.z, '太早', '#ffb3a8');
-      if (e.t === 'dive') view.text(p.x, p.z, '撲救!', '#ffc531');
+      if (e.t === 'knock') { over(p, '轟退!', '#6fd3ff'); view.shake = 12; }
+      if (e.t === 'whiff') over(p, '揮空', '#ffb3a8');
+      if (e.t === 'early' && e.side === 0) over(p, '太早', '#ffb3a8');
+      if (e.t === 'dive') over(p, '撲救!', '#ffc531');
       if (e.t === 'chicksave') { SFX.cluck(); view.text(e.x, e.z, '嘰!救到了', '#ffd93b'); }
-      if (e.t === 'point') { (e.side === 0 ? SFX.win : SFX.lose)(); say(e.match ? (e.side === 0 ? '勝利!' : '落敗…') : e.game ? (e.side === 0 ? '拿下一局' : '丟掉一局') : e.why === 'out' ? '出界!' : e.side === 0 ? '得分!' : '失分', e.golden ? '40 平,下一球決勝' : ''); if (!e.match) Music.play(e.golden || [0, 1].some(i => m.pts[i] === 3 && m.games[i] === m.need - 1) ? 'clutch' : 'match'); }
+      if (e.t === 'point') { (e.side === 0 ? SFX.win : SFX.lose)(); say(e.match ? (e.side === 0 ? '勝利!' : '落敗…') : e.game ? (e.side === 0 ? '拿下一局' : '丟掉一局') : e.why === 'out' ? '出界!' : e.side === 0 ? (e.smash ? '殺球得分!' : '得分!') : '失分', e.golden ? '40 平,下一球決勝' : ''); if (!e.match) Music.play(e.golden || [0, 1].some(i => m.pts[i] === 3 && m.games[i] === m.need - 1) ? 'clutch' : 'match'); }
       if (e.t === 'over') { running = false; Music.play('menu'); hud.hidden = true; const c = ctx; if (e.side === 0) SFX.crow(); (e.side === 0 ? c.win : c.lose)(); }
     }
     m.ev.length = 0;
@@ -82,8 +106,9 @@
   function frame(t) {
     const dt = Math.min(.05, (t - prev) / 1000 || 0); prev = t;
     if (running && m) {
-      acc += dt; while (acc >= 1 / 120 && running) { m.step(1 / 120); acc -= 1 / 120; if (m.ev.length) events(); }
-      hudUp(); view.draw(m, dt); if (cutT > 0 && (cutT -= dt) <= 0) cut.hidden = true;
+      if (hold > 0) hold -= dt;
+      else { acc += dt * (slow > 0 ? .5 : 1); slow -= dt; while (acc >= 1 / 120 && running && hold <= 0) { m.step(1 / 120); acc -= 1 / 120; if (m.ev.length) events(); } }
+      view.held = hold > 0; hudUp(); view.draw(m, dt); if (cutT > 0 && (cutT -= dt) <= 0) cut.hidden = true;
     }
     requestAnimationFrame(frame);
   }
@@ -138,8 +163,8 @@
 
   function pause() {
     if (!running) return; running = false; release(); Music.level(.35);
-    screen('dim', `<h2>暫停中</h2>${btn('go', '繼續比賽', 'gold mid')}<div class="row">${btn('music', save.music ? '關閉音樂' : '開啟音樂', 'sub mid')}${btn('mute', save.mute ? '開啟音效' : '關閉音效', 'sub mid')}</div>${btn('quit', '放棄這場', 'sub mid')}`, {
-      go: () => { ui.replaceChildren(); running = true; Music.level(1); }, music: () => { save.music = !save.music; store(); Music.enable(save.music); running = true; pause(); }, mute: () => { save.mute = !save.mute; store(); running = true; pause(); }, quit: () => { hud.hidden = true; cut.hidden = true; Music.play('menu'); Music.level(1); ctx.quit(); } });
+    screen('dim', `<h2>暫停中</h2>${btn('go', '繼續比賽', 'gold mid')}<div class="row">${btn('music', save.music ? '關閉音樂' : '開啟音樂', 'sub mid')}${btn('mute', save.mute ? '開啟音效' : '關閉音效', 'sub mid')}</div>${canBuzz ? btn('vibe', save.vibe ? '關閉震動' : '開啟震動', 'sub mid') : ''}${btn('quit', '放棄這場', 'sub mid')}`, {
+      go: () => { ui.replaceChildren(); running = true; Music.level(1); }, music: () => { save.music = !save.music; store(); Music.enable(save.music); running = true; pause(); }, mute: () => { save.mute = !save.mute; store(); running = true; pause(); }, vibe: () => { save.vibe = !save.vibe; store(); buzz(30); running = true; pause(); }, quit: () => { hud.hidden = true; cut.hidden = true; Music.play('menu'); Music.level(1); ctx.quit(); } });
   }
   function title() {
     const done = save.stage >= STAGES.length;
@@ -158,10 +183,10 @@
     show();
   }
   function versus(c, head, quote, back) {
-    const o = CHARS[c.op];
-    screen('', `<h2>${head}</h2><div class="vs"><div>${img(c.me)}${CHARS[c.me].name}</div><span>VS</span><div>${img(c.op)}${o.name}</div></div>${quote ? `<div class="info"><p>${o.name}:${quote}</p></div>` : ''}<div class="info"><h3>怎麼打</h3><p><b>左手</b>:按住左半邊推搖桿,前後左右跑位。</p><p><b>右手</b>:跑到光圈旁,外圈縮到內圈時點「打擊」,就是「完美」。擊球時搖桿往左或右推,可以控制方向。</p><p>集滿黃色能量後,點「打擊」上方的按鈕放大絕。</p><p><b>小心${o.ult}</b>:${o.tip}。</p></div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('go', '上場', 'mid')}</div>`, { go: () => startMatch(c), back });
+    const o = CHARS[c.op]; Draw.load(c.me); Draw.load(c.op);
+    screen('', `<h2>${head}</h2><div class="vs"><div>${img(c.me)}${CHARS[c.me].name}</div><span>VS</span><div>${img(c.op)}${o.name}</div></div>${quote ? `<div class="info"><p>${o.name}:${quote}</p></div>` : ''}<div class="info"><h3>怎麼打</h3><p><b>左手</b>:按住左半邊推搖桿,前後左右跑位。</p><p><b>右手</b>:跑到光圈旁,外圈縮到內圈時點「打擊」,就是「完美」。擊球時搖桿往左或右推,可以控制方向。</p><p><b>殺球</b>:對手打出高吊球或弱球時,按鍵會變成「殺球!」,抓準時機點下去,就會跳起來重砲反擊。</p><p>集滿黃色能量後,點「打擊」上方的按鈕放大絕。</p><p><b>小心${o.ult}</b>:${o.tip}。</p></div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('go', '上場', 'mid')}</div>`, { go: () => startMatch(c), back });
   }
-  function result(win, head, text, html, a) { screen('dim', `<h2 style="font-size:40px;color:${win ? 'var(--gold)' : '#ffb3a8'}">${head}</h2><p>${text}</p><p>最長來回 ${m.longest} 拍,完美擊球 ${m.p[0].perfects} 次</p>${html}`, a); }
+  function result(win, head, text, html, a) { screen('dim', `<h2 style="font-size:40px;color:${win ? 'var(--gold)' : '#ffb3a8'}">${head}</h2><p>${text}</p><p>最長來回 ${m.longest} 拍,完美擊球 ${m.p[0].perfects} 次,殺球 ${m.p[0].smashes} 次</p>${html}`, a); }
 
   /* 劇情模式 */
   const team = () => ['rooster', ...STAGES.slice(0, save.stage).map(s => s.id)];
@@ -182,7 +207,7 @@
   function single() {
     pick('單打:選你的選手', ids, me => pick('選對手', ids, op => {
       const seg = (k, l) => `<div class="row seg">${l.map(([v, t]) => `<button data-act="${k}" data-v="${v}" class="${String(so[k]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-      const show = () => screen('', `<h2>比賽設定</h2><p>對手強度</p>${seg('ai', [[.25, '輕鬆'], [.5, '普通'], [.8, '凶猛']])}<p>球場</p>${seg('th', Object.entries(THEMES).map(([k, v]) => [k, v.name]))}<div class="row push">${btn('back', '返回', 'sub mid')}${btn('ok', '下一步', 'gold mid')}</div>`, {
+      const show = () => screen('', `<h2>比賽設定</h2><p>對手強度</p>${seg('ai', [[.25, '輕鬆'], [.5, '普通'], [.85, '凶猛']])}<p>球場</p>${seg('th', Object.entries(THEMES).map(([k, v]) => [k, v.name]))}<div class="row push">${btn('back', '返回', 'sub mid')}${btn('ok', '下一步', 'gold mid')}</div>`, {
         ai: v => { so.ai = +v; show(); }, th: v => { so.th = v; show(); }, back: single, ok: () => {
           const c = { me, op, ai: so.ai, th: so.th, quit: title }, again = btn('r', '再打一場', 'gold mid') + btn('s', '換選手', 'sub mid') + btn('b', '回主選單', 'sub mid'), a = { r: () => startMatch(c), s: single, b: title };
           c.win = () => result(true, '勝利!', `${CHARS[op].name}被打到掉毛。`, again, a); c.lose = () => result(false, '落敗…', `下次記得:${CHARS[op].tip}。`, again, a); versus(c, '單打', '', show);
@@ -191,7 +216,7 @@
   }
 
   /* 8 強賽 */
-  const RN = ['8 強', '4 強', '決賽'], RA = [.35, .55, .75], RT = ['farm', 'market', 'oven'];
+  const RN = ['8 強', '4 強', '決賽'], RA = [.35, .58, .8], RT = ['farm', 'market', 'oven'];
   const shuf = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } return a; };
   function cupStart(me) { const f = shuf([me, ...shuf(ids.filter(i => i !== me)).slice(0, 7)]); bracket({ me, rounds: [f], r: 0 }); }
   function bracket(k) {
@@ -207,6 +232,6 @@
     } });
   }
 
-  window.__game = { get m() { return m; }, view, startMatch, events, title, save, set running(v) { running = v; } };
+  window.__game = { get m() { return m; }, view, startMatch, events, title, save, sfx: SFX, set running(v) { running = v; } };
   title(); requestAnimationFrame(frame);
 })();
