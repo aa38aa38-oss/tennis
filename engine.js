@@ -18,6 +18,9 @@
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const dirOf = s => s === 0 ? 1 : -1;
+  // 連線用:球的狀態壓成一串數字,前後左右對調(每個人都看到自己在下方)
+  const r3 = v => Math.round(v * 1000) / 1000, wire = b => [-b.x, b.y, -b.z, -b.vx, b.vy, -b.vz, -b.ax].map(r3);
+  const unwire = (b, a) => { [b.x, b.y, b.z, b.vx, b.vy, b.vz, b.ax] = a.map(v => +v || 0); return b; };
 
   function ballStep(b, dt) {
     b.vx += b.ax * dt; b.vy -= G * dt;
@@ -64,7 +67,7 @@
     b.vx = (tx - b.x) / T - b.ax * T / 2; b.vy = vy; b.vz = (tz - b.z) / T; b.bounces = 0;
   }
 
-  const perfectWin = p => .07 + .05 * p.c.ctl; // 完美時機的前後容許秒數
+  const perfectWin = p => (.07 + .05 * p.c.ctl) * p.focus; // 完美時機的前後容許秒數
 
   // 吊球:指定最高點
   function loft(b, tx, tz, top) {
@@ -73,28 +76,28 @@
   }
 
   class Match {
-    // opts: { ids:[我方,對手], ai:[null 或 0~1, 0~1], stick:我方用搖桿, rng, gamesToWin }
+    // opts: { ids:[我方,對手], ai:[null 或 0~1, 0~1], stick:我方用搖桿, net:對手是連線的朋友, first:誰先發球, rng, gamesToWin }
     constructor(o) {
       this.rng = o.rng || Math.random; this.need = o.gamesToWin || 2;
-      this.now = 0; this.ev = []; this.freeze = 0;
+      this.now = 0; this.ev = []; this.freeze = 0; this.net = !!o.net; this.n = 0; this.rtt = this.lag = this.hang = 0; this.off = null;
       this.p = [0, 1].map(s => ({
         side: s, id: o.ids[s], c: CHARS[o.ids[s]], ai: o.ai[s], x: 0, z: -dirOf(s) * 12.3, vx: 0, tx: 0,
         meter: 0, armed: false, swing: null, cool: 0, stun: 0, slow: 0, oil: 0, air: 0, blind: 0, weak: 0, chicks: 0,
-        anim: 0, manual: s === 0 && !!o.stick, mx: 0, mz: 0, vz: 0, drag: null, meet: null, aiDelay: 0, aiErr: 0, aiMiss: false, press: 0, smashT: 0, miss: '', missT: 0, missDir: 1, missAt: 0, missed: false, perfects: 0, smashes: 0, winners: 0,
+        anim: 0, manual: s === 0 && !!o.stick, remote: s === 1 && !!o.net, goal: null, mx: 0, mz: 0, vz: 0, drag: null, meet: null, focus: 1, aiDelay: 0, aiErr: 0, aiMiss: false, press: 0, smashT: 0, miss: '', missT: 0, missDir: 1, missAt: 0, missed: false, perfects: 0, smashes: 0, winners: 0,
       }));
-      this.pts = [0, 0]; this.games = [0, 0]; this.server = this.rng() < .5 ? 0 : 1; this.winner = -1;
+      this.pts = [0, 0]; this.games = [0, 0]; this.server = o.first === undefined ? (this.rng() < .5 ? 0 : 1) : o.first; this.winner = -1;
       this.rally = 0; this.longest = 0; this.startServe();
     }
     rnd(a, b) { return a + (b - a) * this.rng(); }
     emit(t, d) { this.ev.push(Object.assign({ t }, d)); }
 
     startServe() {
-      this.state = 'serve'; this.st = 0; this.decoys = []; this.pred = null; this.rally = 0;
+      this.state = 'serve'; this.st = 0; this.decoys = []; this.pred = null; this.rally = 0; this.n++; this.off = null;
       const right = (this.pts[0] + this.pts[1]) % 2 === 0;
       for (const p of this.p) {
         const sgn = (p.side === 0 ? 1 : -1) * (right ? 1 : -1);
-        p.x = p.tx = sgn * (p.side === this.server ? 1.2 : 2.2); p.z = -dirOf(p.side) * 12.3; p.vx = p.vz = 0; p.meet = null;
-        p.swing = null; p.cool = p.stun = p.slow = p.oil = p.air = p.blind = p.weak = p.chicks = p.press = p.smashT = p.missT = 0; p.missed = false;
+        p.x = p.tx = sgn * (p.side === this.server ? 1.2 : 2.2); p.z = -dirOf(p.side) * 12.3; p.vx = p.vz = 0; p.meet = p.goal = null;
+        p.swing = null; p.cool = p.stun = p.slow = p.oil = p.air = p.blind = p.weak = p.chicks = p.press = p.smashT = p.missT = 0; p.missed = false; p.focus = 1;
       }
       const s = this.p[this.server]; this.serveSign = -Math.sign(s.x);
       this.ball = { x: s.x + .5 * dirOf(s.side), y: 1.1, z: s.z + .4 * dirOf(s.side), vx: 0, vy: 0, vz: 0, ax: 0, last: s.side, bounces: 0, fx: '', kind: '', chance: false, heavy: false };
@@ -123,7 +126,9 @@
     useUlt(side) {
       const p = this.p[side];
       if (p.meter < 100 || p.armed || this.state !== 'rally' || this.freeze > 0) return false;
-      p.meter = 0; p.armed = true; this.freeze = .45; this.emit('ult', { side, id: p.id }); return true;
+      // 連線時,球正飛向朋友就不停格:朋友那邊可能已經打回來了,只有我停的話兩邊的球會對不上
+      const stop = !this.net || this.ball.last !== side;
+      p.meter = 0; p.armed = true; if (stop) this.freeze = .45; this.emit('ult', { side, id: p.id, stop }); return true;
     }
 
     serve(aim, q) {
@@ -142,7 +147,7 @@
 
     hit(p, aim, q) {
       const b = this.ball, o = this.p[1 - p.side], d = dirOf(p.side), c = p.c;
-      const ult = p.armed ? p.id : ''; let perfect = q >= .95, soft = false;
+      const ult = p.armed ? p.id : '', far = q <= .35; let perfect = q >= .95, soft = false;
       const smash = p.ai === null && b.chance && !ult && q >= SMASH; // 高吊球和弱球可以殺
       if (b.heavy && !perfect && !ult) { p.stun = .6; p.vx = -Math.sign(b.x - p.x || 1) * 6; soft = true; this.emit('knock', { side: p.side }); }
       if (p.weak && !perfect && !ult) soft = true;
@@ -150,25 +155,26 @@
       if (perfect) { p.slow = 0; p.perfects++; }
       if (soft) q = .1;
       if (ult) { q = 1; perfect = true; }
-      let speed = (14.5 + 4.5 * c.pow + 6 * q) * (1 + Math.min(this.rally, 14) * .018), tz = 8 + 2.6 * q, err = (1 - q) * (1.25 - c.ctl) * 2.6;
+      let speed = (14.5 + 4.5 * c.pow + 6 * q) * (this.net ? 1 + Math.min(this.rally, 24) * .028 : 1 + Math.min(this.rally, 14) * .018), tz = 8 + 2.6 * q, err = (1 - q) * (1.25 - c.ctl) * 2.6;
       if (p.ai !== null) speed *= 1 + .3 * p.ai * p.ai; // 越強的電腦球越快
-      if (soft) speed = 11;
+      if (soft) speed = 11; // 跟朋友對打時,來回越多球越快(上面的 24 拍、每拍 2.8%)
       let tx = aim * 3.5 + this.rnd(-1, 1) * err;
       if (ult) tx = clamp(tx, -3.6, 3.6);
       b.x = clamp(b.x, p.x - 2, p.x + 2); b.y = Math.max(b.y, .5);
       b.ax = 0; b.heavy = false; b.fx = ''; this.decoys = [];
-      const kind = smash ? 'smash' : p.ai !== null && !ult ? (soft ? 'weak' : this.pickShot(p)) : '';
+      const blk = this.net && b.kind === 'smash' && !smash; if (blk) this.emit('block', { side: p.side });
+      // 跟朋友對打:打得勉強、撲救、沒完美擋下殺球,都會回出讓對方殺球的機會球;跑動中沒抓準也很容易
+      const kind = smash ? 'smash' : ult ? '' : p.ai !== null ? (soft ? 'weak' : this.pickShot(p)) : !this.net ? '' : soft ? 'weak' : !perfect && (q <= .6 || blk || this.rng() < (.9 - q) * 1.2 + (Math.hypot(p.vx, p.vz) > c.spd * .5 ? .35 : 0)) ? (far || this.rng() < .5 ? 'lob' : 'weak') : '';
       if (smash) { p.smashes++; p.smashT = .42; b.y = Math.max(b.y, 1.8); tz = 7.6; speed = (33 + 8 * c.pow) * (perfect ? 1.12 : .9 + .1 * q); tx = clamp(tx * 1.05, -3.8, 3.8); }
       if (ult) {
         p.armed = false; b.fx = ult;
-        if (ult === 'rooster') { speed *= 1.22; o.stun = .8; }
-        if (ult === 'hen') o.slow = 4.5;
-        if (ult === 'turkey') { speed *= 1.1; o.blind = 1.7; }
+        if (ult === 'rooster') speed *= 1.22;
+        if (ult === 'turkey') speed *= 1.1;
         if (ult === 'chick') p.chicks = 3;
-        if (ult === 'fried') { speed *= 1.05; o.oil = 6; }
-        if (ult === 'roast') { b.ax = (tx > 0 ? -1 : 1) * 15; o.weak = 1; }
+        if (ult === 'fried' || ult === 'fat') speed *= 1.05;
+        if (ult === 'roast') b.ax = (tx > 0 ? -1 : 1) * 15;
         if (ult === 'muscle') { speed *= 1.4; b.heavy = true; }
-        if (ult === 'fat') { speed *= 1.05; o.air = .85; this.emit('quake', { side: o.side }); }
+        this.curse(ult, o);
       }
       if (kind === 'lob') loft(b, clamp(tx * .75, -2.8, 2.8), d * this.rnd(7.5, 10), this.rnd(4.8, 6));
       else if (kind === 'weak') loft(b, clamp(tx * .8, -3, 3), d * this.rnd(5, 7.5), this.rnd(2.5, 3.2));
@@ -183,11 +189,24 @@
       this.afterHit(p, q, { ult, smash, kind });
     }
 
+    // 大絕打中對方的效果;朋友身上的效果由朋友自己的手機計算
+    curse(ult, o) {
+      if (ult === 'fat') this.emit('quake', { side: o.side });
+      if (o.remote) return;
+      if (ult === 'rooster') o.stun = .8;
+      if (ult === 'hen') o.slow = 4.5;
+      if (ult === 'turkey') o.blind = 1.7;
+      if (ult === 'fried') o.oil = 6;
+      if (ult === 'roast') o.weak = 1;
+      if (ult === 'fat') o.air = .85;
+    }
+
     afterHit(p, q, { serve = false, ult = '', smash = false, kind = '' } = {}) {
       this.rally++; this.longest = Math.max(this.longest, this.rally);
       const perfect = q >= .95, o = this.p[1 - p.side];
       p.meter = Math.min(100, p.meter + (ult ? 0 : perfect ? 16 : smash ? 12 : 8));
-      p.swing = null; p.cool = .12; p.anim = .32; o.swing = null; o.cool = 0;
+      p.swing = null; p.cool = .12; p.anim = .32; o.swing = null; o.cool = 0; o.missed = false;
+      if (this.net) { this.waitFor(0, 0); for (const x of this.p) x.focus = clamp(1.36 - this.rally * .03, .5, 1); } // 跟朋友對打:12 拍後雙方都會喘,越來越難抓準、腳步變慢,不會打不完
       this.pred = predict(this.ball, this.now);
       this.emit('hit', { side: p.side, q, perfect, serve, ult, smash, kind, x: this.ball.x, y: this.ball.y, z: this.ball.z });
       if (o.ai !== null) {
@@ -197,7 +216,7 @@
         o.aiErr = this.rnd(-1, 1) * (1 - k) * .9;
         o.aiMiss = this.rng() < (1 - k) * .14 + (ult ? .08 : 0) + (smash ? .5 * (1.4 - k) : 0) + clamp((Math.abs(this.pred.x - o.x) - 1.5) * .09, 0, .3) * (1.2 - k)
           + clamp((this.rally - 20) * .012, 0, .4); // 超過 20 拍會累,避免無限對打
-        o.missed = false; o.missAt = o.aiMiss ? this.pred.t + this.rnd(-.13, .05) : Infinity;
+        o.missAt = o.aiMiss ? this.pred.t + this.rnd(-.13, .05) : Infinity;
         if (this.decoys.length && this.rng() < .5 - .15 * k) o.aiErr = (predict(this.decoys[0], 0).x - this.pred.x);
         if (o.meter >= 100 && this.rng() < .3 + .4 * k) o.aiUlt = .25;
       }
@@ -207,6 +226,7 @@
       const b = this.ball, d = dirOf(p.side), incoming = this.state === 'rally' && b.last !== p.side && this.pred;
       for (const k of ['cool', 'stun', 'slow', 'oil', 'air', 'blind', 'anim', 'smashT', 'missT']) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
       if (p.missT > 0 && p.air <= 0) { p.vx *= Math.exp(-dt * (p.miss === 'dive' ? 3 : 9)); p.x = clamp(p.x + p.vx * dt, -5.6, 5.6); return; } // 揮空或撲空,一時站不穩
+      if (p.remote) return this.follow(p, dt);
       if (p.ai !== null && this.state === 'rally') {
         if (p.aiDelay > 0) p.aiDelay -= dt;
         else p.tx = incoming ? this.pred.x + p.aiErr - .45 * d * (p.aiErr ? 0 : 1) : p.x + (b.x * .25 - p.x) * .6;
@@ -225,7 +245,7 @@
 
     // 搖桿:前後左右自由跑,自己發球時站定
     steer(p, dt) {
-      const stuck = p.stun > 0 || p.air > 0 || (this.state === 'serve' && this.server === p.side), spd = stuck ? 0 : p.c.spd * (p.slow > 0 ? .45 : 1) * (p.smashT > .16 ? .3 : 1), acc = (p.oil > 0 ? 7 : 120) * dt, d = dirOf(p.side);
+      const stuck = p.stun > 0 || p.air > 0 || (this.state === 'serve' && this.server === p.side), spd = stuck ? 0 : p.c.spd * p.focus * (p.slow > 0 ? .45 : 1) * (p.smashT > .16 ? .3 : 1), acc = (p.oil > 0 ? 7 : 120) * dt, d = dirOf(p.side);
       p.vx += clamp(p.mx * spd - p.vx, -acc, acc); p.vz += clamp(p.mz * spd - p.vz, -acc, acc);
       p.x = p.tx = clamp(p.x + p.vx * dt, -5.6, 5.6);
       const f = clamp(-(p.z + p.vz * dt) * d, 1.2, 13.4); p.z = -d * f;
@@ -248,9 +268,9 @@
     }
 
     contact(p) {
-      const b = this.ball; if (b.last === p.side || !this.pred || this.pred.out) return;
+      const b = this.ball; if (p.remote || b.last === p.side || !this.pred || this.pred.out) return;
       const dx = Math.abs(b.x - p.x), dz = Math.abs(b.z - p.z), reach = p.c.reach + (p.manual && b.chance ? .35 : 0), lunge = reach + (p.ai !== null && b.kind === 'smash' ? .2 : .7); // 殺球太快,電腦來不及飛撲
-      if (p.ai !== null && !p.swing && this.now >= this.pred.t && !p.aiMiss && p.stun <= 0 && dx < lunge && dz < 2.4) {
+      if (p.ai !== null && !p.swing && !p.missed && this.now >= this.pred.t && !p.aiMiss && p.stun <= 0 && dx < lunge && dz < 2.4) {
         const o = this.p[1 - p.side];
         const aim = this.rng() < .3 + .5 * p.ai ? -Math.sign(o.x || 1) * this.rnd(.45 + .1 * p.ai, .95 + .1 * p.ai) : this.rnd(-.9, .9);
         const blk = b.kind === 'smash'; if (blk) this.emit('block', { side: p.side }); if (dx > reach) p.press = Math.max(p.press, .8);
@@ -261,6 +281,7 @@
         const left = (2.4 + Math.abs(p.z) - Math.abs(b.z)) / Math.max(1, Math.abs(b.vz)), late = this.now >= this.pred.t && dx - p.c.spd * Math.max(0, left) > lunge;
         if (late || this.now >= p.missAt || (p.stun > 0 && this.now > this.pred.t + .05)) { this.flub(p); return; }
       }
+      if (this.net && !p.missed && !p.swing && !p.chicks && b.bounces && (p.z - b.z) * dirOf(p.side) > 2.4) { p.missed = true; this.emit('pass', { side: p.side }); } // 球已經過去,告訴朋友的手機演出漏接
       const s = p.swing;
       if (s && this.now >= s.at) {
         if (p.manual) s.aim = this.aimOf(p);
@@ -277,14 +298,78 @@
       }
     }
 
-    point(w, why) {
+    // far:朋友的手機判定的
+    point(w, why, far) {
       this.state = 'point'; this.st = 0; this.decoys = [];
-      const l = 1 - w; if (why === 'winner' && this.p[l].ai !== null && !this.p[l].missed) this.flub(this.p[l]);
+      const l = 1 - w; if (why === 'winner' && (this.p[l].ai !== null || this.p[l].remote) && !this.p[l].missed) this.flub(this.p[l]);
       this.p[l].meter = Math.min(100, this.p[l].meter + 14); this.p[w].winners++;
       for (const p of this.p) p.armed = false, p.swing = null, p.aiUlt = 0;
       this.pts[w]++; let game = false;
       if (this.pts[w] >= 4) { game = true; this.games[w]++; this.pts = [0, 0]; this.server = 1 - this.server; if (this.games[w] >= this.need) this.winner = w; }
-      this.emit('point', { side: w, why, smash: why === 'winner' && this.ball.kind === 'smash', game, match: this.winner >= 0, golden: this.pts[0] === 3 && this.pts[1] === 3 });
+      this.emit('point', { side: w, why, smash: why === 'winner' && this.ball.kind === 'smash', game, match: this.winner >= 0, golden: this.pts[0] === 3 && this.pts[1] === 3, far: !!far });
+    }
+
+    /* ---------- 跟朋友連線對打 ----------
+       每支手機只裁判飛向自己的球:打到了就把新的球路傳給對方,沒打到就通知對方得分。
+       雙方都看到自己即時反應,對方的動作則晚一點點(訊息傳送的時間)。 */
+    // 自己這邊發生的事 → 要傳給朋友的訊息(不用傳就回傳 null)
+    pack(e) {
+      const p = this.p[0], n = this.n;
+      if (e.t === 'point') return e.far ? null : { t: 'pt', n, w: 1 - e.side, why: e.why, pts: [this.pts[1], this.pts[0]], games: [this.games[1], this.games[0]], m: p.meter };
+      if (e.side !== 0) return null;
+      if (e.t === 'hit') return { t: 'hit', n, b: wire(this.ball), d: this.decoys.map(wire), hv: this.ball.heavy ? 1 : 0, r: this.rally, q: r3(e.q), sv: e.serve ? 1 : 0, u: e.ult, k: e.kind, x: r3(-p.x), z: r3(-p.z), m: p.meter };
+      if (e.t === 'ult') return { t: 'ult', n, f: e.stop ? 1 : 0 };
+      if (e.t === 'whiff' || e.t === 'pass') return { t: 'miss', n };
+      if (e.t === 'early' || (e.t === 'swing' && !p.swing)) return { t: 'air', n };
+      if (e.t === 'swing') return { t: 'sw', n, at: r3(p.swing.at - this.now), sm: p.swing.smash ? 1 : 0 };
+      if (e.t === 'dive' || e.t === 'knock' || e.t === 'block' || e.t === 'chicksave') return { t: 'tag', n, k: e.t, x: r3(-(e.x || 0)), z: r3(-(e.z || 0)) };
+      return null;
+    }
+    // 收到朋友的訊息
+    recv(g) {
+      const o = this.p[1], me = this.p[0], b = this.ball;
+      if (g.n === this.n + 1 && this.state === 'point' && this.winner < 0) this.startServe(); // 朋友已經開始下一分
+      if (g.n !== this.n || this.state === 'over') return;
+      if (g.t === 'hit') {
+        if (this.state === 'point') return;
+        this.freeze = 0; const was = [b.x, b.y, b.z], ult = CHARS[g.u] ? g.u : '', smash = g.k === 'smash', q = clamp(+g.q || 0, 0, 1);
+        unwire(b, g.b); Object.assign(b, { bounces: 0, last: 1, fx: ult, heavy: !!g.hv, kind: g.k === 'lob' || g.k === 'weak' || smash ? g.k : '', chance: g.k === 'lob' || g.k === 'weak' });
+        this.off = g.sv ? null : { x: was[0] - b.x, y: was[1] - b.y, z: was[2] - b.z }; // 畫面上的球平順接到新位置
+        this.decoys = g.d.slice(0, 2).map(a => unwire({ ...b, fx: 'egg' }, a));
+        this.state = 'rally'; this.rally = g.r - 1; o.missT = 0; o.armed = o.armed && !ult; o.goal = { x: +g.x || 0, z: +g.z || 0, vx: 0, vz: 0, age: 0 }; if (smash) o.smashT = .42;
+        if (ult === 'chick') o.chicks = 3;
+        if (ult) this.curse(ult, me);
+        this.afterHit(o, q, { serve: !!g.sv, ult, smash, kind: b.kind }); o.meter = +g.m || 0; me.meet = null;
+      }
+      if (g.t === 'pt' && this.state === 'rally') { this.point(g.w ? 1 : 0, g.why === 'out' ? 'out' : 'winner', true); o.meter = +g.m || 0; this.pts = g.pts.map(v => clamp(v | 0, 0, 3)); this.games = g.games.map(v => clamp(v | 0, 0, this.need)); }
+      if (g.t === 'ult') { o.meter = 0; o.armed = true; if (g.f) this.freeze = .45; this.emit('ult', { side: 1, id: o.id }); }
+      if (g.t === 'miss' && !o.missed && this.state === 'rally') this.flub(o);
+      if (g.t === 'air') { o.anim = .32; }
+      if (g.t === 'sw') o.swing = { at: this.now + clamp(+g.at || 0, 0, 1), from: this.now, smash: !!g.sm, aim: 0, q: 0 };
+      if (g.t === 'tag' && ['dive', 'knock', 'block', 'chicksave'].includes(g.k)) this.emit(g.k, { side: 1, x: +g.x || 0, z: +g.z || 0 });
+    }
+    // 自己的位置與狀態,每秒傳很多次;see() 是收到朋友的
+    pose() { const p = this.p[0]; return [this.n, r3(-p.x), r3(-p.z), r3(-p.vx), r3(-p.vz), r3(p.stun), r3(p.slow), r3(p.oil), r3(p.air), r3(p.blind), p.chicks, p.meter, p.armed ? 1 : 0]; }
+    see(a) {
+      const p = this.p[1]; if (a[0] !== this.n || this.state === 'over') return; a = a.map(v => +v || 0);
+      p.goal = { x: a[1], z: a[2], vx: a[3], vz: a[4], age: 0 }; [p.stun, p.slow, p.oil, p.air, p.blind, p.chicks, p.meter] = a.slice(5, 12); if (this.state !== 'point') p.armed = !!a[12];
+    }
+    // 朋友的角色:朝最新收到的位置平順移動
+    follow(p, dt) {
+      if (p.swing && this.now > p.swing.at + .3) p.swing = null;
+      const g = p.goal; if (!g) return; g.age += dt; const k = Math.min(.2, g.age), f = 1 - Math.exp(-dt * 15);
+      p.x += (clamp(g.x + g.vx * k, -5.6, 5.6) - p.x) * f; p.z += (clamp(g.z + g.vz * k, 1.2, 13.4) - p.z) * f;
+    }
+    // 等對方回應要多花的時間:訊息來回,加上雙方擊球停格的差別(here 自己停多久,there 對方停多久)
+    waitFor(here, there) { this.lag = Math.max(0, this.rtt + .01 + there - here); this.hang = this.rtt > .15 ? .35 : 0; }
+    // 打給朋友的球稍微飛慢一點,到達時剛好收到對方的回應,球就不會跳來跳去;
+    // 網路慢的時候,球都過了朋友身後還沒收到結果,就慢下來等,免得飛遠了又跳回來
+    ease(dt) {
+      const b = this.ball, o = this.p[1];
+      if (this.hang > 0 && !o.missed && !this.pred.out && b.bounces === 1 && b.z - o.z > 2.4) { this.hang -= dt; return .1; }
+      if (this.lag <= 0) return 1;
+      const n = meet(b, o, 0, this.rally === 1), left = this.pred && this.pred.out ? (b.bounces ? 0 : (b.vy + Math.sqrt(b.vy * b.vy + 2 * G * Math.max(0, b.y - R))) / G) : n ? n.t : 0, k = left > .02 ? clamp(left / (left + this.lag), .4, 1) : .5;
+      this.lag -= dt * (1 - k); return k;
     }
 
     step(dt) {
@@ -305,15 +390,17 @@
         if (this.st > 1.7) { if (this.winner >= 0) { this.state = 'over'; this.emit('over', { side: this.winner }); } else this.startServe(); }
         return;
       }
-      const bounced = ballStep(b, dt);
-      for (let i = this.decoys.length - 1; i >= 0; i--) if (ballStep(this.decoys[i], dt)) { const e = this.decoys[i]; this.emit('eggbreak', { x: e.x, z: e.z }); this.decoys.splice(i, 1); }
+      const mine = this.net && b.last === 0, k = mine ? this.ease(dt) : 1, bounced = ballStep(b, dt * k); // mine:我打出去的球,由朋友的手機裁判
+      if (this.off) { const f = Math.exp(-dt * 14), o = this.off; o.x *= f; o.y *= f; o.z *= f; if (Math.abs(o.x) + Math.abs(o.y) + Math.abs(o.z) < .02) this.off = null; }
+      for (let i = this.decoys.length - 1; i >= 0; i--) if (ballStep(this.decoys[i], dt * k)) { const e = this.decoys[i]; this.emit('eggbreak', { x: e.x, z: e.z }); this.decoys.splice(i, 1); }
       if (bounced) {
-        this.emit('bounce', { x: b.x, z: b.z });
+        if (b.bounces < 3) this.emit('bounce', { x: b.x, z: b.z });
+        if (mine) return;
         if (b.bounces === 1) { if (Math.abs(b.x) > HW + R || Math.abs(b.z) > HL + R) return this.point(1 - b.last, 'out'); }
         else return this.point(b.last, 'winner');
       }
       this.contact(this.p[1 - b.last]);
-      if (this.state === 'rally' && Math.abs(b.z) > 19) this.point(b.bounces ? b.last : 1 - b.last, b.bounces ? 'winner' : 'out');
+      if (!mine && this.state === 'rally' && Math.abs(b.z) > 19) this.point(b.bounces ? b.last : 1 - b.last, b.bounces ? 'winner' : 'out');
     }
   }
 

@@ -144,7 +144,7 @@
       c.setTransform(this.d, 0, 0, this.d, 0, 0); this.shake = CALM ? 0 : Math.max(0, this.shake - dt * 26); this.punch = CALM ? 0 : Math.max(0, this.punch - dt * 4);
       const sh = this.shake, zm = 1 + this.punch * this.punch * .07; if (sh) c.drawImage(this.bg, 0, 0, W, H);
       c.translate((Math.random() - .5) * sh, (Math.random() - .5) * sh); c.translate(this.px, this.py); c.scale(zm, zm); c.translate(-this.px, -this.py); c.drawImage(this.bg, 0, 0, W, H);
-      const b = m.ball, me = m.p[0];
+      const b = m.off ? { ...m.ball, x: m.ball.x + m.off.x, y: Math.max(.12, m.ball.y + m.off.y), z: m.ball.z + m.off.z } : m.ball, me = m.p[0]; // off:連線時把球平順接到新位置
       for (const p of m.p) if (p.oil > 0) { c.globalAlpha = Math.min(.75, p.oil); const d = p.side ? 1 : -1; for (let i = 0; i < 9; i++) { const q = this.pj(Math.sin(i * 2.4) * 4, 0, d * (3 + i * 1.25)); c.fillStyle = i % 2 ? '#e0a01e' : '#c98412'; c.beginPath(); c.ellipse(q.x, q.y, q.s * (1.3 + Math.sin(this.t * 4 + i) * .1), q.s * .75, 0, 0, TAU); c.fill(); } c.globalAlpha = 1; }
       // 擊球時機圈;高吊球和弱球是金色,可以殺球
       let kill = null;
@@ -240,6 +240,7 @@
         c.globalAlpha = .6; for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 1.7, f = .5 + .5 * Math.sin(this.t * 18 + i * 2.3), x = q.x + Math.sin(a) * h * .34, y = q.y - lift, w = h * .08; c.fillStyle = i % 2 ? '#ffc531' : '#ff8a1f'; c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x - w, y - h * .5, x + Math.sin(a) * h * .16, y - h * (.7 + .45 * f)); c.quadraticCurveTo(x + w, y - h * .45, x + w, y); c.fill(); } c.globalAlpha = 1; } // 大絕準備好:身上冒火
       c.save(); c.translate(q.x, q.y - lift); c.rotate(rot); c.scale(sx, sy);
       if (!key || !pose(c, p.id, key, h, flip)) chicken(c, p.id, back !== turn, key[0] === 'j' ? 1 : sw, h); c.restore();
+      if (p.focus < .88) for (let i = 0; i < 3; i++) { const u = (this.t * 1.5 + i / 3) % 1, s = i % 2 ? 1 : -1, r = h * .035; c.globalAlpha = 1 - u; c.fillStyle = '#8fdcff'; c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.arc(q.x + s * h * (.2 + u * .16), q.y - lift - h * (.92 - u * u * .22), r, 0, TAU); c.fill(); c.stroke(); c.globalAlpha = 1; } // 打太久,喘到流汗
       if (p.stun > 0) for (let i = 0; i < 4; i++) { const a = this.t * 6 + i * TAU / 4; this.label(c, '★', q.x + Math.cos(a) * h * .3, q.y - h * 1.02 + Math.sin(a) * 7, 18, '#ffc531'); }
     }
   }

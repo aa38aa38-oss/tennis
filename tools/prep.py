@@ -92,5 +92,7 @@ if __name__ == '__main__':
     court = {}
     for f in sorted((SRC / '球場').glob('court_*.png')):
         Image.open(f).convert('RGB').save(OUT / f'{f.stem}.webp', quality=84); court[f.stem[6:]] = f'assets/{f.stem}.webp'
+    # 傳連結時顯示的預覽圖(1200x630)
+    im = Image.open(SRC / '劇情圖卡' / 'story4.png').convert('RGB'); w = im.width; h = round(w * 630 / 1200); im.crop((0, 150, w, 150 + h)).resize((1200, 630), Image.LANCZOS).save(OUT / 'share.jpg', quality=84)
     (OUT / 'art.js').write_text('window.ART=' + json.dumps(art) + ';\nwindow.STORY_ART=' + json.dumps(story) + ';\nwindow.COURT_ART=' + json.dumps(court) + ';\n', encoding='utf-8')
     print({k: list(v) for k, v in art.items()}, list(story), list(court))
