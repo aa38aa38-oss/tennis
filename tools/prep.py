@@ -1,9 +1,9 @@
-# 把 art_src 的 Gemini 原圖轉成遊戲素材:python tools/prep.py
+# 把 art_src 的 Gemini 原圖轉成遊戲素材:python tools/prep.py(只換圖卡時加 cards,幾秒就好)
 # art_src/角色動作表/<id>_sheet.png(2x2:正面待機、正面揮拍、背面待機、背面揮拍)
 # art_src/跑步動作表/<id>_run.png(2x2,側面向右:騰空、落地、過膝、蹬地)
 # art_src/殺球動作表/<id>_smash.png(2x2,背面:跑步右腳、跑步左腳、跳起舉拍、揮拍砸下)
-# art_src/大絕特寫/<id>_ult.png、art_src/劇情圖卡/story1..5.png、art_src/球場/court_<場地>.png
-import json
+# art_src/大絕特寫/<id>_ult.png、art_src/劇情圖卡/story1..5.png、art_src/過關圖卡/clear<第幾關>a|b.png、art_src/球場/court_<場地>.png
+import json, re, sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -84,11 +84,18 @@ def one(i):
     if mv: e['mv'] = mv
     return i, e
 
-if __name__ == '__main__':
-    with ProcessPoolExecutor(4) as ex: art = {i: e for i, e in ex.map(one, IDS) if e}
+def cards(fresh=False): # 劇情和過關圖卡;fresh 只轉比較新的
     story = {}
-    for f in sorted((SRC / '劇情圖卡').glob('story*.png')):
-        Image.open(f).convert('RGB').save(OUT / f'{f.stem}.webp', quality=82); story[f.stem] = f'assets/{f.stem}.webp'
+    for f in sorted((SRC / '劇情圖卡').glob('story*.png')) + sorted((SRC / '過關圖卡').glob('clear*.png')):
+        o = OUT / f'{f.stem}.webp'; story[f.stem] = f'assets/{f.stem}.webp'
+        if not (fresh and o.exists() and o.stat().st_mtime > f.stat().st_mtime): Image.open(f).convert('RGB').save(o, quality=82)
+    return story
+
+if __name__ == '__main__':
+    if 'cards' in sys.argv:
+        story = cards(True); j = OUT / 'art.js'; s = re.sub(r'window\.STORY_ART=.*?;\n', lambda _: 'window.STORY_ART=' + json.dumps(story) + ';\n', j.read_text('utf-8')); j.write_text(s, encoding='utf-8'); print(list(story)); sys.exit()
+    with ProcessPoolExecutor(4) as ex: art = {i: e for i, e in ex.map(one, IDS) if e}
+    story = cards()
     court = {}
     for f in sorted((SRC / '球場').glob('court_*.png')):
         Image.open(f).convert('RGB').save(OUT / f'{f.stem}.webp', quality=84); court[f.stem[6:]] = f'assets/{f.stem}.webp'

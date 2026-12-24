@@ -12,29 +12,31 @@
 <meta property="og:description" content="點開就能玩:九隻雞、九種大絕,還能跟朋友連線對打。">
 <meta property="og:image" content="https://aa38aa38-oss.github.io/tennis/assets/share.jpg">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
+<script src="mobile-guard.js?v=7"></script>
 <div id="app">
-  <canvas id="cv"></canvas>
+  <canvas id="cv" data-hold></canvas>
   <div id="hud" hidden>
     <div class="score"><b id="n1"></b><span id="g1"></span><strong id="p1"></strong><div class="bar"><i id="m1"></i></div></div>
     <div class="score me"><b id="n0"></b><span id="g0"></span><strong id="p0"></strong><div class="bar"><i id="m0"></i></div></div>
     <button id="pause" data-act="pause" aria-label="暫停">Ⅱ</button>
-    <button id="ult" aria-label="發動大絕"><span id="ultname"></span></button>
+    <button id="ult" aria-label="發動大絕" data-hold><span id="ultname"></span></button>
     <div id="stick" aria-hidden="true"><i id="knob"></i></div>
     <div id="hit" aria-hidden="true">打擊</div>
+    <button id="drop" aria-label="放小球" data-hold>小球</button>
     <div id="msg"></div>
     <div id="wait" hidden></div>
   </div>
   <div id="cutin" aria-hidden="true"></div>
   <div id="ui"></div>
 </div>
-<script src="assets/art.js?v=6"></script>
-<script src="engine.js?v=6"></script>
-<script src="draw.js?v=6"></script>
-<script src="music.js?v=6"></script>
-<script src="net.js?v=6"></script>
-<script src="game.js?v=6"></script>
+<script src="assets/art.js?v=7"></script>
+<script src="engine.js?v=7"></script>
+<script src="draw.js?v=7"></script>
+<script src="music.js?v=7"></script>
+<script src="net.js?v=7"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>

@@ -8,6 +8,7 @@
   /* ---------- 存檔 ---------- */
   let save = { stage: 0, last: 'rooster', cups: 0, mute: false, music: true, vibe: true };
   try { Object.assign(save, JSON.parse(localStorage.getItem('wildchicken') || '{}')); } catch (e) { }
+  if (save.seen === undefined) save.seen = save.stage > 7 ? 8 : Math.max(0, save.stage - 1); // 看過幾段過關劇情;打到一半的舊存檔,下次進劇情模式先演上一關的
   const store = () => { try { localStorage.setItem('wildchicken', JSON.stringify(save)); } catch (e) { } };
 
   /* ---------- 劇情 ---------- */
@@ -16,18 +17,38 @@
     ['story2', '直到「香酥集團」的老闆開著推土機來了:「三十天後,這裡要改建成全世界最大的炸雞店!」'],
     ['story3', '唯一的希望是「雞王盃」。冠軍的獎金,剛好夠買下整座農場。但參賽的,全是怪物級的選手……'],
     ['story4', '公雞背起球拍:「想吃我?先接得住我的發球再說!」野雞網球隊,出發!'],
-  ];
-  const ENDING = [['story5', '雞王盃到手!老闆哭著跑走,推土機留下來整地。農場蓋起了真正的球場,連烤雞都決定留下來,雖然沒有人知道他是怎麼點頭的。']];
+  ].map(([pic, t]) => ({ pic, lines: [t] }));
+  const ENDING = ['story5', '雞王盃到手!老闆哭著跑走,推土機留下來整地。農場蓋起了真正的球場,連烤雞都決定留下來,雖然沒有人知道他是怎麼點頭的。'];
+  // a:上場前的話;clear:打贏之後的兩張圖卡(收服隊友、遇到下一個對手),圖是 clear<第幾關>a、b。
+  // 台詞寫 [誰, 說什麼],只寫字串就是旁白
   const STAGES = [
-    { id: 'chick', ai: .2, th: 'farm', a: '嘰!要出門比賽,先過我這關!', b: '我跟你去!我可以坐在你的雞冠上。' },
-    { id: 'egg', ai: .3, th: 'farm', a: '我一天只下一顆蛋,今天為你破例下三顆。', b: '好啦,我加入。便當我帶,都是蛋。' },
-    { id: 'hen', ai: .4, th: 'farm', a: '打什麼球?你吃飽沒?外套穿了沒?', b: '不放心你們,阿嬤一起去。' },
-    { id: 'turkey', ai: .5, th: 'market', a: '每年十一月我都活下來了,你算老幾?', b: '你比感恩節還可怕。算我一份!' },
-    { id: 'muscle', ai: .58, th: 'market', a: '雞胸肉,我自己練的。', b: '你的心,比我的胸還硬。兄弟,走!' },
-    { id: 'fat', ai: .65, th: 'market', a: '等我吃完這碗……好,吃完了,地震要來了。', b: '冠軍宴有吃到飽嗎?有?我加入。' },
-    { id: 'fried', ai: .72, th: 'oven', a: '老闆說贏了就讓我當招牌。我外酥,內也很狠!', b: '原來我只是菜單上的 3 號餐……我要換隊!' },
-    { id: 'roast', ai: .8, th: 'oven', a: '(他沒有頭,但你感覺到他在瞪你)', b: '(他沒有頭,但你感覺到他哭了)' },
+    { id: 'chick', ai: .2, th: 'farm', a: '嘰!要出門比賽,先過我這關!', clear: [
+      [['chick', '嘰!我跟你去!我坐在你的雞冠上指路!'], ['rooster', '……那是我的髮型,不是你的座位。']],
+      ['才走到農場門口,一顆「球」就正中公雞的臉。球破了,流出蛋黃。', ['egg', '不好意思,手滑。……騙你的,我瞄很準。']]] },
+    { id: 'egg', ai: .3, th: 'farm', a: '我一天只下一顆蛋,今天為你破例下三顆。', clear: [
+      [['egg', '好啦,我加入。便當我帶,都是蛋。'], ['chick', '嘰……這顆,長得好像我表弟。']],
+      ['那天晚上,三隻雞提著包袱偷偷溜出農場。路燈下,已經有人在等了。', ['hen', '阿嬤還沒點頭,誰准你們出門的?']]] },
+    { id: 'hen', ai: .4, th: 'farm', a: '打什麼球?你吃飽沒?外套穿了沒?', clear: [
+      [['hen', '不放心你們,阿嬤一起去。車我開,毛衣穿好。'], ['egg', '阿嬤,今天三十六度……']],
+      ['雞王盃預賽,夜市球場。烤肉的煙裡,走出一個巨大的身影。', ['turkey', '新來的?報名表最後一欄是遺言,記得填。']]] },
+    { id: 'turkey', ai: .5, th: 'market', a: '每年十一月我都活下來了,你算老幾?', clear: [
+      [['turkey', '你比感恩節還可怕,算我一份!我每年十一月都扮成這樣,才活到今天。'], ['chick', '嘰哈哈哈!繩子都露出來了!']],
+      ['夜市的地板忽然震了起來。有一台麵攤,正在上上下下。', ['muscle', '九百九十九……一千。好,暖身結束,換你們了。']]] },
+    { id: 'muscle', ai: .58, th: 'market', a: '雞胸肉,我自己練的。', clear: [
+      [['muscle', '你的心,比我的胸還硬。兄弟,走!'], ['hen', '放我下來!我的拖鞋掉了!']],
+      ['往決賽的路,被一座碗山擋住了。山頂傳來吸麵的聲音。', ['fat', '老闆,再三十碗。……你們也是來吃的?']]] },
+    { id: 'fat', ai: .65, th: 'market', a: '等我吃完這碗……好,吃完了,地震要來了。', clear: [
+      [['fat', '冠軍宴有吃到飽嗎?有?我加入。'], ['rooster', '全部到車頭去!要翻過去了!']],
+      ['決賽場地到了。香酥集團蓋的「烤爐競技場」,一走近就聞到香味。', ['boss', '歡迎光臨我的廚房!先嚐嚐本店招牌,炸雞!']]] },
+    { id: 'fried', ai: .72, th: 'oven', a: '老闆說贏了就讓我當招牌。我外酥,內也很狠!', clear: [
+      [['fried', '原來我只是菜單上的 3 號餐……我要換隊!'], ['fat', '3 號餐……有附薯條嗎?']],
+      ['全場燈光熄滅。巨大的烤爐門,自己慢慢打開。', ['boss', '最後一位選手。他從不說話,因為他沒有頭。']]] },
+    { id: 'roast', ai: .8, th: 'oven', a: '(他沒有頭,但你感覺到他在瞪你)', clear: [
+      ['烤雞放下球拍,伸出翅膀。他沒有頭,但大家都感覺到他哭了。', ['rooster', '燙燙燙!……咳,歡迎加入!']]] },
   ];
+  // 第 n 關過關後要演的圖卡;stamp 是最後蓋上去的大字
+  const sceneOf = n => STAGES[n - 1].clear.map((lines, i) => ({ pic: `clear${n}${'ab'[i]}`, lines, stamp: i ? [`第 ${n + 1} 關`, `對戰${CHARS[STAGES[n].id].name}`] : ['新隊員', `${CHARS[STAGES[n - 1].id].name}加入!`] })).concat(n === STAGES.length ? [{ pic: ENDING[0], lines: [ENDING[1]] }] : []);
+  const fetchPics = list => list.forEach(c => { if (SA[c.pic]) new Image().src = SA[c.pic]; });
 
   /* ---------- 音效 ---------- */
   let ac, out, nz; Music.enable(save.music);
@@ -40,9 +61,10 @@
     // 擊球聲分層:拍線的「啪」、球的悶響,完美再加清脆的尾音
     hit: q => { const p = q >= .95; hiss('bandpass', p ? 2800 : 2000, 800, p ? .07 : .05, p ? .9 : .6); tone(p ? 480 : 250 + q * 110, 110, .11, 'triangle', p ? .55 : .42); tone(105, 55, .08, 'sine', .4); if (p) { hiss('highpass', 3600, 2600, .05, .4); tone(1568, 1760, .24, 'sine', .14, .01); tone(2349, 2637, .18, 'sine', .07, .02); } },
     smash: p => { hiss('highpass', 1300, 4200, .09, 1); hiss('bandpass', 1900, 420, .14, 1.2); tone(185, 36, .42, 'sine', 1); tone(950, 100, .18, 'sawtooth', .2); hiss('lowpass', 1100, 140, .4, .5, .03); if (p) { tone(1760, 2093, .34, 'sine', .15, .03); tone(2637, 3136, .26, 'sine', .08, .05); } },
-    swing: () => hiss('bandpass', 480, 2300, .14, .75), chance: () => { tone(988, 988, .07, 'square', .09); tone(1319, 1319, .14, 'square', .09, .08); }, thud: () => { tone(140, 40, .2, 'sine', .7); hiss('lowpass', 800, 180, .12, .5); },
+    tap: p => { tone(p ? 620 : 520, 330, .1, 'triangle', .45); hiss('bandpass', 1500, 700, .05, .3); if (p) tone(1568, 1760, .2, 'sine', .1, .02); }, swing: () => hiss('bandpass', 480, 2300, .14, .75), chance: () => { tone(988, 988, .07, 'square', .09); tone(1319, 1319, .14, 'square', .09, .08); }, thud: () => { tone(140, 40, .2, 'sine', .7); hiss('lowpass', 800, 180, .12, .5); },
     bounce: () => { tone(170, 80, .07, 'sine', .25); hiss('lowpass', 900, 300, .04, .15); },
     crow: () => { [[520, 640, .14, 0], [700, 760, .12, .16], [640, 980, .3, .3], [980, 520, .5, .6]].forEach(n => tone(n[0], n[1], n[2], 'sawtooth', .13, n[3])); },
+    talk: id => { const k = { chick: 2, egg: 1.35, fried: 1.2, hen: .8, turkey: .7, muscle: .6, fat: .52, roast: .45, boss: .5 }[id] || 1; [0, .08, .18].forEach((a, i) => tone(420 * k * (1 + i * .14), 290 * k, .07, id === 'boss' ? 'square' : 'sawtooth', .07, a)); },
     cluck: () => { [0, .12, .24].forEach((a, i) => tone(500 + i * 90, 300, .08, 'sawtooth', .09, a)); }, win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .16, 'square', .1, i * .11)), lose: () => [392, 330, 262].forEach((f, i) => tone(f, f * .94, .22, 'square', .09, i * .17)),
     boom: () => tone(110, 28, .5, 'sawtooth', .35), ui: () => tone(620, 820, .06, 'square', .05),
   };
@@ -61,16 +83,19 @@
   function startMatch(c) {
     ctx = c; save.last = c.me; store(); view.theme = c.th; view.resize(); view.reset(); hold = slow = 0;
     for (const i of [c.me, c.op]) if (ART[i] && ART[i].cut) new Image().src = ART[i].cut;
-    Draw.load(c.me); Draw.load(c.op); m = new Match({ ids: [c.me, c.op], ai: [null, c.net ? null : c.ai], stick: true, net: c.net, first: c.first }); release(); ui.replaceChildren(); hud.hidden = false; cut.replaceChildren();
+    Draw.load(c.me); Draw.load(c.op); m = new Match({ ids: [c.me, c.op], ai: [null, c.net ? null : c.ai], stick: true, net: c.net, first: c.first }); release(); clear(); hud.hidden = false; cut.replaceChildren();
     $('#n0').textContent = CHARS[c.me].name; $('#n1').textContent = CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; Music.play('match'); Music.level(1); say('開打!', HINTS[m.server]);
   }
   const P = ['0', '15', '30', '40'];
-  function hudUp() { for (const i of [0, 1]) { $('#p' + i).textContent = P[m.pts[i]]; $('#g' + i).textContent = '●'.repeat(m.games[i]) + '○'.repeat(Math.max(0, m.need - m.games[i])); $('#m' + i).style.width = m.p[i].meter + '%'; } const u = $('#ult'), p = m.p[0]; u.className = p.armed ? 'armed' : p.meter >= 100 ? 'ready' : ''; hitFace(); }
+  function hudUp() { for (const i of [0, 1]) { $('#p' + i).textContent = P[m.pts[i]]; $('#g' + i).textContent = '●'.repeat(m.games[i]) + '○'.repeat(Math.max(0, m.need - m.games[i])); $('#m' + i).style.width = m.p[i].meter + '%'; } const u = $('#ult'), p = m.p[0]; u.className = p.armed ? 'armed' : p.meter >= 100 ? 'ready' : ''; hitFace(); dropFace(); }
   // 打擊鍵:輪到發球、可以殺球、完美時機都直接顯示在按鍵上
   function hitFace() {
     const p = m.p[0], serve = m.state === 'serve' && m.server === 0, mine = m.state === 'rally' && m.ball.last === 1 && p.meet, kill = mine && m.ball.chance && !p.armed, now = mine && !p.swing && m.pred && !m.pred.out && Math.abs(p.meet.t - m.now) < perfectWin(p);
     const f = (kill ? 'kill' : '') + (now ? ' now' : '') + (hitBtn.classList.contains('on') ? ' on' : ''), t = serve ? '發球' : kill ? '殺球!' : '打擊'; if (f + t === face) return; face = f + t; hitBtn.className = f.trim(); hitBtn.textContent = t;
   }
+  // 小球鍵:自己在前場、對手站得遠的時候亮起來
+  let dface = '';
+  function dropFace() { const p = m.p[0], f = (m.state === 'serve' ? 'off' : m.state === 'rally' && m.ball.last === 1 && p.meet && !p.armed && p.z > -7 && m.p[1].z > 8.5 ? 'good' : '') + (dropBtn.classList.contains('on') ? ' on' : ''); if (f !== dface) { dface = f; dropBtn.className = f.trim(); } }
   const over = (p, s, col, n) => view.text(p.x, p.z, s, col, n, p.id);
   function events() {
     for (const e of m.ev) {
@@ -79,9 +104,11 @@
         const me = e.side === 0; view.impact(e, p); if (e.smash || e.ult) view.trail = [];
         // 擊中瞬間停格,打得越好停越久;殺球再接一小段慢動作
         hold = e.smash ? (e.perfect ? .15 : .12) : e.ult ? .1 : me ? (e.perfect ? .075 : .045) : .025; slow = e.smash ? .28 : 0; if (m.net && me) m.waitFor(hold, e.smash || e.ult ? hold : .025);
-        if (e.smash) { SFX.smash(e.perfect); Music.duck(); } else SFX.hit(e.q); if (e.ult) SFX.boom();
+        if (e.smash) { SFX.smash(e.perfect); Music.duck(); } else if (e.kind === 'drop') SFX.tap(e.perfect); else SFX.hit(e.q); if (e.ult) SFX.boom();
         if (me) buzz(e.smash || e.ult ? 45 : e.perfect ? 22 : 12);
-        if (me && !e.ult) e.smash ? over(p, e.perfect ? '完美殺球!' : '殺球!', '#ffc531', 38) : over(p, e.perfect ? '完美!' : e.q > .6 ? '不錯' : '勉強', e.perfect ? '#7dff5a' : '#fff8e7', e.perfect ? 30 : 24);
+        if (e.kind === 'drop') over(p, me && e.perfect ? '完美小球!' : '小球!', '#7df0e0', me && e.perfect ? 30 : 26);
+        else if (me && e.drop) over(p, '放太高了', '#ffb3a8');
+        else if (me && !e.ult) e.smash ? over(p, e.perfect ? '完美殺球!' : '殺球!', '#ffc531', 38) : over(p, e.perfect ? '完美!' : e.q > .6 ? '不錯' : '勉強', e.perfect ? '#7dff5a' : '#fff8e7', e.perfect ? 30 : 24);
         if (!me && m.ball.chance) { SFX.chance(); if (m.rally > 1 && e.kind) over(p, e.kind === 'lob' ? '高吊球!' : '弱球!', '#ffc531'); }
       }
       if (e.t === 'swing' && e.side === 0) SFX.swing();
@@ -95,7 +122,7 @@
       if (e.t === 'early' && e.side === 0) over(p, '太早', '#ffb3a8');
       if (e.t === 'dive') over(p, '撲救!', '#ffc531');
       if (e.t === 'chicksave') { SFX.cluck(); view.text(e.x, e.z, '嘰!救到了', '#ffd93b'); }
-      if (e.t === 'point') { (e.side === 0 ? SFX.win : SFX.lose)(); say(e.match ? (e.side === 0 ? '勝利!' : '落敗…') : e.game ? (e.side === 0 ? '拿下一局' : '丟掉一局') : e.why === 'out' ? '出界!' : e.side === 0 ? (e.smash ? '殺球得分!' : '得分!') : '失分', e.golden ? '40 平,下一球決勝' : ''); if (!e.match) Music.play(e.golden || [0, 1].some(i => m.pts[i] === 3 && m.games[i] === m.need - 1) ? 'clutch' : 'match'); }
+      if (e.t === 'point') { (e.side === 0 ? SFX.win : SFX.lose)(); say(e.match ? (e.side === 0 ? '勝利!' : '落敗…') : e.game ? (e.side === 0 ? '拿下一局' : '丟掉一局') : e.why === 'out' ? '出界!' : e.side === 0 ? (e.smash ? '殺球得分!' : e.drop ? '小球得分!' : '得分!') : '失分', e.golden ? '40 平,下一球決勝' : ''); if (!e.match) Music.play(e.golden || [0, 1].some(i => m.pts[i] === 3 && m.games[i] === m.need - 1) ? 'clutch' : 'match'); }
       if (e.t === 'over') { running = false; Music.play('menu'); hud.hidden = true; const c = ctx; if (e.side === 0) SFX.crow(); (e.side === 0 ? c.win : c.lose)(); }
     }
     m.ev.length = 0;
@@ -119,7 +146,7 @@
   }
 
   /* ---------- 操作:左手搖桿跑位,右手點擊擊球 ---------- */
-  const stick = $('#stick'), knob = $('#knob'), hitBtn = $('#hit'), SR = 46;
+  const stick = $('#stick'), knob = $('#knob'), hitBtn = $('#hit'), dropBtn = $('#drop'), SR = 46;
   let sp = null, hp = null; const keys = new Set();
   // 搖桿向量:中間一小圈不動作,推到底是全速
   function steer(dx, dy) {
@@ -127,7 +154,7 @@
     p.mx = dx / l * v; p.mz = -dy / l * v; knob.style.transform = `translate(${dx / l * r * SR}px,${dy / l * r * SR}px)`;
   }
   function stickOff() { sp = null; stick.classList.remove('on'); stick.style.left = stick.style.top = ''; knob.style.transform = ''; if (m) { m.p[0].mx = m.p[0].mz = 0; keyMove(); } }
-  function hitOff() { hp = null; hitBtn.classList.remove('on'); if (m) m.p[0].drag = null; }
+  function hitOff() { hp = null; hitBtn.classList.remove('on'); dropBtn.classList.remove('on'); if (m) m.p[0].drag = null; }
   function release() { keys.clear(); stickOff(); hitOff(); }
   function press() { hitBtn.classList.add('on'); m.press(0); }
   cv.addEventListener('pointerdown', e => {
@@ -140,20 +167,25 @@
     } else { if (hp) hitOff(); hp = { id: e.pointerId, x: e.clientX }; press(); }
     try { cv.setPointerCapture(e.pointerId); } catch (x) { }
   });
-  cv.addEventListener('pointermove', e => {
+  dropBtn.addEventListener('pointerdown', e => {
+    e.preventDefault(); wake(); if (!running || m.state === 'serve') return; if (hp) hitOff(); hp = { id: e.pointerId, x: e.clientX }; dropBtn.classList.add('on'); m.press(0, true);
+    try { dropBtn.setPointerCapture(e.pointerId); } catch (x) { }
+  });
+  const slide = e => {
     if (!running) return;
     if (sp && e.pointerId === sp.id) steer(e.clientX - sp.x, e.clientY - sp.y);
     if (hp && e.pointerId === hp.id) { const dx = e.clientX - hp.x; if (Math.abs(dx) > 14) m.p[0].drag = Math.max(-1, Math.min(1, dx / 50)); }
-  });
+  };
   const end = e => { if (sp && e.pointerId === sp.id) stickOff(); if (hp && e.pointerId === hp.id) hitOff(); };
-  for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(k, end);
+  for (const x of [cv, dropBtn]) { x.addEventListener('pointermove', slide); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) x.addEventListener(k, end); }
+  document.addEventListener('pointerup', wake); // iPhone 要在手指放開時才准播放聲音
   $('#app').addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
   const fire = e => { e.preventDefault(); wake(); if (running && m.useUlt(0)) hudUp(); };
   $('#ult').addEventListener('pointerdown', fire);
-  // 電腦鍵盤:方向鍵或 WASD 移動,空白鍵擊球,X 大絕
+  // 電腦鍵盤:方向鍵或 WASD 移動,空白鍵擊球,C 小球,X 大絕
   const KM = { ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0], ArrowUp: [0, 1], w: [0, 1], ArrowDown: [0, -1], s: [0, -1] }, kn = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
   function keyMove() { if (!m || sp) return; let x = 0, z = 0; for (const k of keys) { x += KM[k][0]; z += KM[k][1]; } x = Math.sign(x); z = Math.sign(z); const l = Math.hypot(x, z) || 1; m.p[0].mx = x / l; m.p[0].mz = z / l; }
-  addEventListener('keydown', e => { if (!running || e.repeat) return; const k = kn(e); if (KM[k]) { e.preventDefault(); keys.add(k); keyMove(); } if (k === ' ') { e.preventDefault(); wake(); m.press(0); } if (k === 'x' || k === 'Enter') fire(e); });
+  addEventListener('keydown', e => { if (!running || e.repeat) return; const k = kn(e); if (KM[k]) { e.preventDefault(); keys.add(k); keyMove(); } if (k === ' ') { e.preventDefault(); wake(); m.press(0); } if (k === 'c' && m.state !== 'serve') { wake(); m.press(0, true); } if (k === 'x' || k === 'Enter') fire(e); });
   addEventListener('keyup', e => { if (keys.delete(kn(e)) && running) keyMove(); });
   addEventListener('blur', release);
   addEventListener('resize', () => { view.resize(); if (m && !running) view.draw(m, 0); });
@@ -161,51 +193,86 @@
 
   /* ---------- 畫面 ---------- */
   let acts = {};
-  function screen(cls, html, a) { acts = a || {}; ui.innerHTML = `<div class="scr ${cls}">${html}</div>`; }
-  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; wake(); SFX.ui(); if (b.dataset.act === 'pause') return pause(); const f = acts[b.dataset.act]; if (f) f(b.dataset.v); });
+  // 換畫面時手指可能還按在舊按鈕上:舊畫面先收在看不見的地方,放開手指的事件才不會遺失,iPhone 也不會誤判成點兩下放大
+  const limbo = document.createElement('div'); limbo.hidden = true; document.body.append(limbo);
+  const clear = () => limbo.replaceChildren(...ui.children);
+  let wipe = false; // 下一個畫面用圓形展開的方式蓋上來
+  function screen(cls, html, a) {
+    acts = a || {}; const d = document.createElement('div'), old = wipe && ui.lastChild; wipe = false; d.className = `scr ${cls}`; d.innerHTML = html;
+    if (!old) { clear(); return ui.append(d); } for (const x of [...ui.children]) if (x !== old) x.remove(); d.classList.add('iris'); ui.append(d); played(d, () => { if (old.parentNode === ui) limbo.replaceChildren(old); d.classList.remove('iris'); });
+  }
+  const played = (d, f) => CALM ? f() : d.addEventListener('animationend', e => { if (e.target === d) f(); }); // 轉場播完才收掉舊的
+  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled || limbo.contains(b)) return; wake(); SFX.ui(); if (b.dataset.act === 'pause') return pause(); const f = acts[b.dataset.act]; if (f) f(b.dataset.v); });
+  const CALM = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
   const btn = (act, txt, cls, sub, v) => `<button class="btn ${cls || ''}" data-act="${act}" ${v !== undefined ? `data-v="${v}"` : ''}>${txt}${sub ? `<small>${sub}</small>` : ''}</button>`;
   const img = id => `<img src="${portrait(id)}" alt="${CHARS[id].name}">`;
 
   function pause() {
     if (!running) return; running = false; release(); Music.level(.35); const far = m.net && room; if (far) room.link.send({ t: 'pause', on: 1 });
-    screen('dim', `<h2>暫停中</h2>${far ? '<p>朋友會等你回來。</p>' : ''}${btn('go', '繼續比賽', 'gold mid')}<div class="row">${btn('music', save.music ? '關閉音樂' : '開啟音樂', 'sub mid')}${btn('mute', save.mute ? '開啟音效' : '關閉音效', 'sub mid')}</div>${canBuzz ? btn('vibe', save.vibe ? '關閉震動' : '開啟震動', 'sub mid') : ''}${btn('quit', far ? '離開對戰' : '放棄這場', 'sub mid')}`, {
-      go: () => { ui.replaceChildren(); running = true; Music.level(1); if (far) room.link.send({ t: 'pause', on: 0 }); }, music: () => { save.music = !save.music; store(); Music.enable(save.music); running = true; pause(); }, mute: () => { save.mute = !save.mute; store(); running = true; pause(); }, vibe: () => { save.vibe = !save.vibe; store(); buzz(30); running = true; pause(); }, quit: () => { hud.hidden = true; cut.replaceChildren(); Music.play('menu'); Music.level(1); ctx.quit(); } });
+    const word = { music: () => save.music ? '關閉音樂' : '開啟音樂', mute: () => save.mute ? '開啟音效' : '關閉音效', vibe: () => save.vibe ? '關閉震動' : '開啟震動' }, flip = (k, then) => () => { save[k] = !save[k]; store(); if (then) then(); ui.querySelector(`[data-act=${k}]`).textContent = word[k](); };
+    screen('dim', `<h2>暫停中</h2>${far ? '<p>朋友會等你回來。</p>' : ''}${btn('go', '繼續比賽', 'gold mid')}<div class="row">${btn('music', word.music(), 'sub mid')}${btn('mute', word.mute(), 'sub mid')}</div>${canBuzz ? btn('vibe', word.vibe(), 'sub mid') : ''}${btn('quit', far ? '離開對戰' : '放棄這場', 'sub mid')}`, {
+      go: () => { clear(); running = true; Music.level(1); if (far) room.link.send({ t: 'pause', on: 0 }); }, music: flip('music', () => Music.enable(save.music)), mute: flip('mute'), vibe: flip('vibe', () => buzz(30)), quit: () => { hud.hidden = true; cut.replaceChildren(); Music.play('menu'); Music.level(1); ctx.quit(); } });
   }
   function title() {
     const done = save.stage >= STAGES.length;
-    screen('title', `<h1>野雞網球隊</h1><div class="menu">${btn('story', '劇情模式', '', done ? '已破關,可以重新挑戰' : save.stage ? `第 ${save.stage + 1} 關:對戰${CHARS[STAGES[save.stage].id].name}` : '拯救農場,奪下雞王盃')}${btn('single', '單打', 'blue', '自由挑選選手、對手和球場')}${btn('cup', '8 強賽', 'gold', save.cups ? `三連勝奪冠,已奪冠 ${save.cups} 次` : '三連勝就是冠軍')}${btn('friend', '跟朋友對打', 'green', '兩支手機連線,傳連結就能打')}</div>`, { friend: () => friend(), story: done ? storyDone : save.stage ? storyMap : () => cards(INTRO, storyMap), single: () => single(), cup: () => pick('8 強賽:選你的選手', ids, cupStart, title) });
-    if (SA.story4) ui.firstChild.style.backgroundImage = `linear-gradient(transparent 45%,rgba(36,19,12,.88)),url(${SA.story4})`;
+    screen('title', `<h1>野雞網球隊</h1><div class="menu">${btn('story', '劇情模式', '', done ? '已破關,可以重新挑戰' : save.stage ? `第 ${save.stage + 1} 關:對戰${CHARS[STAGES[save.stage].id].name}` : '拯救農場,奪下雞王盃')}${btn('single', '單打', 'blue', '自由挑選選手、對手和球場')}${btn('cup', '8 強賽', 'gold', save.cups ? `三連勝奪冠,已奪冠 ${save.cups} 次` : '三連勝就是冠軍')}${btn('friend', '跟朋友對打', 'green', '兩支手機連線,傳連結就能打')}</div>`, { friend: () => friend(), story: done && save.seen >= STAGES.length ? storyDone : save.stage ? storyMap : () => cards(INTRO, storyMap, '出發'), single: () => single(), cup: () => pick('8 強賽:選你的選手', ids, cupStart, title) });
+    if (SA.story4) ui.lastChild.style.backgroundImage = `linear-gradient(transparent 45%,rgba(36,19,12,.88)),url(${SA.story4})`;
   }
-  function cards(list, next) {
-    const last = list === ENDING ? '回主選單' : '出發';
-    let i = 0; const show = () => { const [k, t] = list[i]; screen('story', `<div class="pic"></div><div class="txt"><p>${t}</p><div class="row">${i < list.length - 1 ? btn('skip', '略過', 'sub mid') : ''}${btn('next', i < list.length - 1 ? '下一頁' : last, 'gold mid')}</div></div>`, { next: () => ++i < list.length ? show() : next(), skip: next }); if (SA[k]) ui.querySelector('.pic').style.backgroundImage = `url(${SA[k]})`; };
-    list.forEach(l => { if (SA[l[0]]) new Image().src = SA[l[0]]; }); show();
+  // 圖卡劇情。list:[{ pic, lines, stamp }],點畫面任何地方往下,最後一句要按按鈕(last 是按鈕上的字)才離開
+  function cards(list, next, last) {
+    let i = 0, k = 0, timer = 0, full = null, now = null; fetchPics(list); Music.level(.6);
+    const leave = () => { clearInterval(timer); Music.level(1); wipe = true; next(); };
+    screen('story', `<div class="pic"></div><div class="txt"><b class="who"></b><p></p><div class="row">${btn('skip', '略過', 'sub mid')}${btn('go', '', 'gold mid')}</div></div>`, { next: () => full ? full() : go(), go: () => full ? full() : go(true), skip: leave });
+    const box = ui.lastChild, $$ = q => box.querySelector(q), pic = $$('.pic'), who = $$('.who'), p = $$('p'), skip = $$('[data-act=skip]'), ok = $$('[data-act=go]'); box.dataset.act = 'next';
+    const words = l => Array.isArray(l) ? l[1] : l; let h = 0; for (const c of list) for (const l of c.lines) { p.textContent = words(l); h = Math.max(h, p.offsetHeight); } p.style.minHeight = h + 'px'; // 文字框固定成最長那句的高度,換句時圖不會跳動
+    const end = () => i === list.length - 1 && k === list[i].lines.length - 1;
+    function go(sure) { if (end()) { if (sure) leave(); return; } if (++k >= list[i].lines.length) { k = 0; i++; shot(); } say(); }
+    // 換一張圖:新圖準備好才圓形展開,蓋過前一張
+    function shot() {
+      const d = now = document.createElement('div'), im = new Image(), old = pic.firstChild, src = SA[list[i].pic]; d.className = `shot${i % 2 ? ' near' : ''}${old ? ' iris' : ''}`; im.alt = ''; if (src) { im.src = src; d.append(im); }
+      const show = () => { if (now !== d) return; pic.append(d); if (old) played(d, () => { while (pic.firstChild !== d && pic.contains(d)) pic.firstChild.remove(); }); };
+      old && src ? Promise.race([im.decode().catch(() => { }), new Promise(r => setTimeout(r, 900))]).then(show) : show();
+    }
+    // 台詞一個字一個字出來;還沒出完就點,會先整句顯示
+    function say() {
+      const l = list[i].lines[k], id = Array.isArray(l) ? l[0] : '', t = words(l), a = document.createElement('span'), b = document.createElement('span'), stamp = k === list[i].lines.length - 1 && list[i].stamp; let n = 0;
+      who.textContent = id ? id === 'boss' ? '香酥老闆' : CHARS[id].name : ''; who.hidden = !id; b.className = 'rest'; p.replaceChildren(a, b); skip.hidden = end(); ok.textContent = end() ? last : '繼續'; if (id) SFX.talk(id);
+      const put = c => { a.textContent = t.slice(0, c); b.textContent = t.slice(c); };
+      full = () => {
+        clearInterval(timer); full = null; put(t.length); if (!stamp) return;
+        const d = document.createElement('div'); d.className = 'stamp'; d.innerHTML = `<small>${stamp[0]}</small>${stamp[1]}`; now.append(d); i % 2 ? SFX.boom() : SFX.win();
+      };
+      clearInterval(timer); if (CALM) return full(); put(0); timer = setInterval(() => { n++; n < t.length ? put(n) : full(); }, 30);
+    }
+    shot(); say();
   }
   const info = id => { const c = CHARS[id], b = (n, v) => `<span>${n}</span><div><i style="width:${Math.round(v * 100)}%"></i></div>`; return `<h3>${c.name}<em>${c.role}</em></h3><div class="st">${b('速度', c.spd / 7.6)}${b('力量', c.pow)}${b('控球', c.ctl)}${b('範圍', c.reach / 1.8)}</div><p><b>${c.ult}</b>:${c.desc}</p>`; };
   function pick(head, open, next, back) {
     let cur = open.includes(save.last) ? save.last : open[0];
-    const show = () => screen('', `<h2>${head}</h2><div class="grid">${ids.map(i => `<button class="card ${i === cur ? 'on' : ''}" data-act="sel" data-v="${i}" ${open.includes(i) ? '' : 'disabled'}>${img(i)}${open.includes(i) ? CHARS[i].name : '未加入'}</button>`).join('')}</div><div class="info">${info(cur)}</div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('ok', '選這隻', 'gold mid')}</div>`, { sel: v => { cur = v; show(); }, ok: () => next(cur), back });
-    show();
+    screen('', `<h2>${head}</h2><div class="grid">${ids.map(i => `<button class="card ${i === cur ? 'on' : ''}" data-act="sel" data-v="${i}" ${open.includes(i) ? '' : 'disabled'}>${img(i)}${open.includes(i) ? CHARS[i].name : '未加入'}</button>`).join('')}</div><div class="info">${info(cur)}</div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('ok', '選這隻', 'gold mid')}</div>`, { sel: v => { cur = v; const d = ui.lastChild; for (const b of d.querySelectorAll('.card')) b.classList.toggle('on', b.dataset.v === v); d.querySelector('.info').innerHTML = info(v); }, ok: () => next(cur), back });
   }
   function versus(c, head, quote, back) {
     const o = CHARS[c.op]; Draw.load(c.me); Draw.load(c.op);
-    screen('', `<h2>${head}</h2><div class="vs"><div>${img(c.me)}${CHARS[c.me].name}</div><span>VS</span><div>${img(c.op)}${o.name}</div></div>${quote ? `<div class="info"><p>${o.name}:${quote}</p></div>` : ''}<div class="info"><h3>怎麼打</h3><p><b>左手</b>:按住左半邊推搖桿,前後左右跑位。</p><p><b>右手</b>:跑到光圈旁,外圈縮到內圈時點「打擊」,就是「完美」。擊球時搖桿往左或右推,可以控制方向。</p><p><b>殺球</b>:對手打出高吊球或弱球時,按鍵會變成「殺球!」,抓準時機點下去,就會跳起來重砲反擊。</p><p>集滿黃色能量後,點「打擊」上方的按鈕放大絕。</p><p><b>小心${o.ult}</b>:${o.tip}。</p></div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('go', '上場', 'mid')}</div>`, { go: () => startMatch(c), back });
+    screen('', `<h2>${head}</h2><div class="vs"><div>${img(c.me)}${CHARS[c.me].name}</div><span>VS</span><div>${img(c.op)}${o.name}</div></div>${quote ? `<div class="info"><p>${o.name}:${quote}</p></div>` : ''}<div class="info"><h3>怎麼打</h3><p><b>左手</b>:按住左半邊推搖桿,前後左右跑位。</p><p><b>右手</b>:跑到光圈旁,外圈縮到內圈時點「打擊」,就是「完美」。擊球時搖桿往左或右推,可以控制方向。</p><p><b>殺球</b>:對手打出高吊球或弱球時,按鍵會變成「殺球!」,抓準時機點下去,就會跳起來重砲反擊。</p><p><b>小球</b>:跑到網前點「小球」,球會輕輕掉在網子後面,對手離得越遠越難救到。想留在後場打深球也可以,由你決定。</p><p>集滿黃色能量後,點「打擊」上方的按鈕放大絕。</p><p><b>小心${o.ult}</b>:${o.tip}。</p></div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('go', '上場', 'mid')}</div>`, { go: () => startMatch(c), back });
   }
-  function result(win, head, text, html, a) { screen('dim', `<h2 style="font-size:40px;color:${win ? 'var(--gold)' : '#ffb3a8'}">${head}</h2><p>${text}</p><p>最長來回 ${m.longest} 拍,完美擊球 ${m.p[0].perfects} 次,殺球 ${m.p[0].smashes} 次</p>${html}`, a); }
+  function result(win, head, text, html, a) { screen('dim', `<h2 style="font-size:40px;color:${win ? 'var(--gold)' : '#ffb3a8'}">${head}</h2><p>${text}</p><p>最長來回 ${m.longest} 拍,完美擊球 ${m.p[0].perfects} 次,殺球 ${m.p[0].smashes} 次,小球 ${m.p[0].drops} 次</p>${html}`, a); }
 
   /* 劇情模式 */
   const team = () => ['rooster', ...STAGES.slice(0, save.stage).map(s => s.id)];
   function storyMap() {
-    if (save.stage >= STAGES.length) return storyDone();
-    const n = save.stage, s = STAGES[n];
-    pick(`第 ${n + 1} 關 / 共 ${STAGES.length} 關,派誰上場?`, team(), me => {
+    const n = save.stage, all = STAGES.length;
+    // 剛過關:先演過關劇情,再接到下一關
+    if (n > save.seen) { wipe = !!ui.lastChild; return cards(sceneOf(n), () => { save.seen = n; store(); n < all ? storyMap() : title(); }, n < all ? `前往第 ${n + 1} 關` : '回主選單'); }
+    if (n >= all) return storyDone();
+    const s = STAGES[n];
+    pick(`第 ${n + 1} 關 / 共 ${all} 關,派誰上場?`, team(), me => {
       const c = { me, op: s.id, ai: s.ai, th: s.th, quit: storyMap };
-      c.win = () => { save.stage = n + 1; store(); result(true, '勝利!', `${CHARS[s.id].name}:「${s.b}」`, `<div class="vs" style="grid-template-columns:1fr">${img(s.id)}</div><p><b>${CHARS[s.id].name}加入了野雞網球隊!</b></p>${btn('n', n + 1 < STAGES.length ? '下一關' : '前往頒獎典禮', 'gold mid')}`, { n: () => n + 1 < STAGES.length ? storyMap() : cards(ENDING, title) }); };
+      c.win = () => { save.stage = n + 1; store(); result(true, '勝利!', `第 ${n + 1} 關過關!`, `<div class="vs" style="grid-template-columns:1fr">${img(me)}</div>${btn('n', '繼續', 'gold mid')}`, { n: storyMap }); };
       c.lose = () => result(false, '再來一次!', `破解${CHARS[s.id].ult}:${CHARS[s.id].tip}。`, btn('r', '重新挑戰', 'gold mid') + btn('b', '換隻雞', 'sub mid'), { r: () => startMatch(c), b: storyMap });
-      versus(c, `${THEMES[s.th].name}`, s.a, storyMap);
+      versus(c, `${THEMES[s.th].name}`, s.a, storyMap); fetchPics(sceneOf(n + 1));
     }, title);
   }
-  function storyDone() { screen('dim', `<h2>農場已經得救了</h2><p>重新開始會清除劇情進度,單打和 8 強賽不受影響。</p>${btn('e', '重看結局', 'gold mid')}${btn('r', '從第一關重新開始', 'mid')}${btn('b', '返回', 'sub mid')}`, { e: () => cards(ENDING, title), r: () => { save.stage = 0; store(); cards(INTRO, storyMap); }, b: title }); }
+  function storyDone() { screen('dim', `<h2>農場已經得救了</h2><p>重新開始會清除劇情進度,單打和 8 強賽不受影響。</p>${btn('e', '重看結局', 'gold mid')}${btn('r', '從第一關重新開始', 'mid')}${btn('b', '返回', 'sub mid')}`, { e: () => cards(sceneOf(STAGES.length), title, '回主選單'), r: () => { save.stage = save.seen = 0; store(); cards(INTRO, storyMap, '出發'); }, b: title }); }
 
   /* 單打 */
   let so = { ai: .5, th: 'farm' };
@@ -301,5 +368,6 @@
 
   window.__game = { get room() { return room; }, get m() { return m; }, view, startMatch, events, title, save, sfx: SFX, set running(v) { running = v; } };
   title(); requestAnimationFrame(frame);
+  if (new URLSearchParams(location.search).has('scenes')) cards(STAGES.flatMap((x, i) => sceneOf(i + 1)), title, '回主選單'); // 網址加 ?scenes:從頭播放所有過關劇情
   { const q = new URLSearchParams(location.search).get('r'), c = Net.clean(q); let mine = ''; try { mine = Net.clean(sessionStorage.getItem('room')); } catch (e) { } if (c) enter(c, false); else if (q) friend('邀請連結不完整,請朋友再傳一次,或直接輸入房號。'); else if (mine) enter(mine, true); } // 點邀請連結進來,或房主的網頁被重新載入
 })();
