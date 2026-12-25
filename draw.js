@@ -156,7 +156,7 @@
       // 對手被火雞遮住視線:在我的畫面上只畫淡淡的羽毛,而且墊在人和球後面,才看得到對手往哪裡打
       const o = m.p[1]; if (o.blind > 0) { const q = this.pj(o.x, 0, o.z); this.fan(c, q.x, q.y, q.s * 2.6, Math.min(.22, o.blind)); }
       const list = [{ z: 0, f: () => this.net(c) }, ...m.p.map(p => ({ z: p.z, f: () => this.player(c, m, p, dt) })), { z: b.z, f: () => this.ball(c, b, true) }, ...m.decoys.map(d => ({ z: d.z, f: () => this.ball(c, d, false) }))];
-      for (const p of m.p) for (let i = 0; i < p.chicks; i++) { const z = p.side ? 13.6 : -13.6; list.push({ z, f: () => { const q = this.pj((i - 1) * 2.4 + Math.sin(this.t * 5 + i) * .4, 0, z); c.save(); c.translate(q.x, q.y - Math.abs(Math.sin(this.t * 11 + i)) * 7); if (!pose(c, 'chick', 'r' + (Math.floor(this.t * 14 + i) & 3), q.s * 1.7, Math.cos(this.t * 5 + i) < 0)) chicken(c, 'chick', !p.side, 0, q.s * 1.7); c.restore(); } }); }
+      for (const p of m.p) if (p.chicks > 0) for (let i = 0; i < 3; i++) { const z = p.side ? 13.6 : -13.6; list.push({ z, f: () => { const q = this.pj((i - 1) * 2.4 + Math.sin(this.t * 5 + i) * .4, 0, z); c.save(); c.translate(q.x, q.y - Math.abs(Math.sin(this.t * 11 + i)) * 7); if (!pose(c, 'chick', 'r' + (Math.floor(this.t * 14 + i) & 3), q.s * 1.7, Math.cos(this.t * 5 + i) < 0)) chicken(c, 'chick', !p.side, 0, q.s * 1.7); c.restore(); } }); }
       // 影子先畫;分身蛋沒有影子
       { const q = this.pj(b.x, 0, b.z); c.fillStyle = 'rgba(20,8,4,.5)'; c.beginPath(); c.ellipse(q.x, q.y, q.s * .3, q.s * .17, 0, 0, TAU); c.fill(); }
       list.sort((a, z) => z.z - a.z).forEach(o => o.f());

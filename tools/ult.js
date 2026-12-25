@@ -1,6 +1,6 @@
 // 大招強度檢查:每一分開始時放招方能量就是滿的,看「放過大招的那一分」放招方贏多少。
 // node tools/ult.js [角色 id,多個用逗號分開,或 all] [場數] [程度 新手|普通|高手] [電腦強度 0~1]
-// 太強或太弱時改 engine.js 的 curse()。2026-12-25 跟朋友打(普通):多數 50~60%,炸雞 64%,小雞 90%
+// 太強或太弱時改 engine.js 最上面的 OIL、AIR、SAVES,或 curse()。2026-12-25 跟朋友打(普通):多數 50~60%,炸雞 64%,小雞 74%
 const { Match, CHARS } = require('../engine.js'), { Phone, LV } = require('./net.js'), ids = Object.keys(CHARS), DT = 1 / 120;
 const [, , WHO = 'all', N = '30', LEVEL = '普通', AI = '.6'] = process.argv, H = LV[LEVEL], pc = r => `${(r[1] / r[0] * 100).toFixed(0)}%(${r[0]} 分)`;
 

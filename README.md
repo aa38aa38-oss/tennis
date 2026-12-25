@@ -15,4 +15,4 @@
 - 美術:Gemini 原圖分類放在 `art_src/`(角色動作表、跑步動作表、殺球動作表、大絕特寫、劇情圖卡、過關圖卡、球場),執行 `python tools/prep.py` 轉成 `assets/`;只換圖卡時用 `python tools/prep.py cards`。
 - 手機防放大:`mobile-guard.js` 要放在 `<body>` 最前面,按住型的按鍵要加 `data-hold`。
 - 配樂:`music.js` 即時合成,沒有音檔。
-- 平衡模擬:`node tools/sim.js`(電腦互打)、`node tools/play.js 普通 .5`(模擬真人打電腦,最後可以加打法:後場、網前、小球、混合)、`node tools/net.js 30 10 .02 10`(兩支手機連線對打,可以設定延遲、抖動和掉包)、`node tools/ult.js all 30`(大招強度:放大招的那一分贏多少;秒數在 `engine.js` 最上面的 `OIL`、`AIR`)
+- 平衡模擬:`node tools/sim.js`(電腦互打)、`node tools/play.js 普通 .5`(模擬真人打電腦,最後可以加打法:後場、網前、小球、混合)、`node tools/net.js 30 10 .02 10`(兩支手機連線對打,可以設定延遲、抖動和掉包)、`node tools/ult.js all 30`(大招強度:放大招的那一分贏多少;數值在 `engine.js` 最上面的 `OIL`、`AIR`、`SAVES`)

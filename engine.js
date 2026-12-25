@@ -3,14 +3,14 @@
 (function (root) {
   'use strict';
   const G = 14, HW = 4.1, HL = 11.9, NET = 1.0, R = 0.12, BACK = 12.6, HIGH = 2.6, JUMP = 3, SMASH = .5; // HIGH 站著搆得到的高度,JUMP 跳起來殺球的高度
-  const OIL = 2, AIR = .65; // 大絕強度(秒):炸雞的油漬留多久、暴肥雞把對手震離地面多久。AIR 少於 .5 幾乎沒感覺,超過 .8 對手就來不及跑
+  const OIL = 2, AIR = .65, SAVES = 1; // 大絕強度:炸雞的油漬留幾秒、暴肥雞把對手震離地面幾秒(少於 .5 幾乎沒感覺,超過 .8 對手就來不及跑)、小雞自動救幾球
 
   const CHARS = {
     rooster: { name: '公雞', role: '均衡主角', spd: 6.2, pow: .58, ctl: .60, reach: 1.25, ult: '破曉啼鳴', desc: '啼聲震暈對手,打出日出火球', tip: '被震暈時狂點螢幕可以提早醒來' },
     hen:     { name: '老母雞', role: '控球防守', spd: 6.1, pow: .45, ctl: .95, reach: 1.45, ult: '阿嬤碎念', desc: '碎念滿天飛,對手變超慢', tip: '打出「完美」就能擺脫碎念' },
     egg:     { name: '蛋雞', role: '技巧欺敵', spd: 6.3, pow: .45, ctl: .80, reach: 1.25, ult: '連環蛋', desc: '同時飛出三顆,只有一顆是真球', tip: '真球才有影子' },
     turkey:  { name: '火雞', role: '變化球', spd: 6.3, pow: .70, ctl: .60, reach: 1.45, ult: '烈焰開屏', desc: '尾羽遮住視線,球從火裡竄出', tip: '看地上的影子判斷落點' },
-    chick:   { name: '小雞', role: '極速、力量弱', spd: 7.3, pow: .15, ctl: .60, reach: 1.00, ult: '嘰嘰大軍', desc: '小雞鋪滿後場,自動救三球', tip: '牠們回球很軟,連續進攻就對了' },
+    chick:   { name: '小雞', role: '極速、力量弱', spd: 7.3, pow: .15, ctl: .60, reach: 1.00, ult: '嘰嘰大軍', desc: '小雞鋪滿後場,自動救一球', tip: '牠們回球很軟,等著殺球就對了' },
     fried:   { name: '炸雞', role: '快攻手', spd: 7.2, pow: .75, ctl: .45, reach: 1.25, ult: '熱油地獄', desc: '對方場地變油鍋,打滑 2 秒', tip: '提早移動、小幅修正' },
     roast:   { name: '烤雞', role: '旋轉球', spd: 6.5, pow: .68, ctl: .70, reach: 1.40, ult: '旋風烤爐', desc: '超大弧度的燙手球', tip: '落地後會反向轉彎' },
     muscle:  { name: '肌肉雞', role: '力量、偏慢', spd: 5.6, pow: 1.0, ctl: .50, reach: 1.45, ult: '蛋白質重砲', desc: '硬接會被連人帶拍轟退', tip: '用「完美」時機就能擋下' },
@@ -174,7 +174,7 @@
         p.armed = false; b.fx = ult;
         if (ult === 'rooster') speed *= 1.22;
         if (ult === 'turkey') speed *= 1.1;
-        if (ult === 'chick') p.chicks = 3;
+        if (ult === 'chick') p.chicks = SAVES;
         if (ult === 'fried' || ult === 'fat') speed *= 1.05;
         if (ult === 'roast') b.ax = (tx > 0 ? -1 : 1) * 15;
         if (ult === 'muscle') { speed *= 1.4; b.heavy = true; }
@@ -350,7 +350,7 @@
         this.off = g.sv ? null : { x: was[0] - b.x, y: was[1] - b.y, z: was[2] - b.z }; // 畫面上的球平順接到新位置
         this.decoys = g.d.slice(0, 2).map(a => unwire({ ...b, fx: 'egg' }, a));
         this.state = 'rally'; this.rally = g.r - 1; o.missT = 0; o.armed = o.armed && !ult; o.goal = { x: +g.x || 0, z: +g.z || 0, vx: 0, vz: 0, age: 0 }; if (smash) o.smashT = .42;
-        if (ult === 'chick') o.chicks = 3;
+        if (ult === 'chick') o.chicks = SAVES;
         if (ult) this.curse(ult, me);
         this.afterHit(o, q, { serve: !!g.sv, ult, smash, kind: b.kind }); o.meter = +g.m || 0; me.meet = null;
       }
