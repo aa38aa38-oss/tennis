@@ -1,7 +1,7 @@
 // 畫面:投影、球場、雞(有 Gemini 圖用圖,沒有就用程式畫的暫代版)、特效
 (function () {
   'use strict';
-  const { HW, HL, clamp, perfectWin } = Engine, INK = '#24130c', TAU = Math.PI * 2;
+  const { HW, HL, AIR, clamp, perfectWin } = Engine, INK = '#24130c', TAU = Math.PI * 2;
   const COL = {
     rooster: ['#f7efe0', '#f09a2c', '#e03127', '#f09a2c'], hen: ['#b98357', '#8f5d3a', '#e03127', '#8d6bb8'], egg: ['#ffffff', '#f3e3c8', '#e03127', '#4aa3df'],
     turkey: ['#6b3a22', '#c23b2b', '#d94b3a', '#e2792b'], chick: ['#ffd93b', '#ffc400', '#ffd93b', '#ff8a1f'], fried: ['#d98a2b', '#b9661a', '#8a4310', '#ffcf5a'],
@@ -153,6 +153,8 @@
         c.lineWidth = ch ? 6 : 4; c.strokeStyle = ch ? '#ffc531' : '#fff8e7'; c.beginPath(); c.ellipse(q.x, q.y, R, R * .6, 0, 0, TAU); if (ch) { c.fillStyle = `rgba(255,197,49,${.35 + .2 * Math.sin(this.t * 16)})`; c.fill(); } c.stroke();
         const k = 1 + clamp(left, 0, .8) * 3; c.lineWidth = ok ? 8 : 5; c.strokeStyle = ok ? '#7dff5a' : ch && left < .27 ? '#ff7a1f' : left < .45 ? '#ffc531' : 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(q.x, q.y, R * k, R * .6 * k, 0, 0, TAU); c.stroke();
       }
+      // 對手被火雞遮住視線:在我的畫面上只畫淡淡的羽毛,而且墊在人和球後面,才看得到對手往哪裡打
+      const o = m.p[1]; if (o.blind > 0) { const q = this.pj(o.x, 0, o.z); this.fan(c, q.x, q.y, q.s * 2.6, Math.min(.22, o.blind)); }
       const list = [{ z: 0, f: () => this.net(c) }, ...m.p.map(p => ({ z: p.z, f: () => this.player(c, m, p, dt) })), { z: b.z, f: () => this.ball(c, b, true) }, ...m.decoys.map(d => ({ z: d.z, f: () => this.ball(c, d, false) }))];
       for (const p of m.p) for (let i = 0; i < p.chicks; i++) { const z = p.side ? 13.6 : -13.6; list.push({ z, f: () => { const q = this.pj((i - 1) * 2.4 + Math.sin(this.t * 5 + i) * .4, 0, z); c.save(); c.translate(q.x, q.y - Math.abs(Math.sin(this.t * 11 + i)) * 7); if (!pose(c, 'chick', 'r' + (Math.floor(this.t * 14 + i) & 3), q.s * 1.7, Math.cos(this.t * 5 + i) < 0)) chicken(c, 'chick', !p.side, 0, q.s * 1.7); c.restore(); } }); }
       // 影子先畫;分身蛋沒有影子
@@ -171,7 +173,6 @@
       if (kill) this.label(c, '殺!', kill[0], kill[1], 24 + Math.sin(this.t * 16) * 2, '#ffc531');
       if (this.zap > 0) this.focus(c, dt);
       if (me.blind > 0) this.fan(c, W / 2, H * .5, H * .5, Math.min(1, me.blind * 3));
-      const o = m.p[1]; if (o.blind > 0) { const q = this.pj(o.x, 0, o.z - 1); this.fan(c, q.x, q.y, q.s * 2.6, Math.min(.9, o.blind * 3)); }
       for (const p of m.p) if (p.slow > 0) { const q = this.pj(p.x, 0, p.z); ['吃飽沒?', '穿外套!', '早點睡!', '坐有坐相!', '又在滑手機!'].forEach((s, i) => { const a = this.t * 1.6 + i * TAU / 5; this.label(c, s, Math.max(48, Math.min(W - 48, q.x + Math.cos(a) * W * .24)), q.y - q.s * 1.8 + Math.sin(a) * q.s * 1.9, 17, '#ffd6f2'); }); }
       if (m.state === 'serve' && m.server === 0 && me.ai === null) { const q = this.pj(me.x, 0, me.z), g = m.gauge(), x = q.x > W * .5 ? q.x - q.s * 2.4 : q.x + q.s * 2.2, y = q.y; c.fillStyle = INK; c.fillRect(x - 9, y - 112, 26, 116); c.fillStyle = '#5b3b2b'; c.fillRect(x - 4, y - 107, 16, 106); c.fillStyle = g > .93 ? '#7dff5a' : '#ffc531'; c.fillRect(x - 4, y - 1 - 106 * g, 16, 106 * g); }
     }
@@ -215,7 +216,7 @@
       const wait = s ? s.at - m.now : 9, jump = s && s.smash, mine = m.state === 'rally' && m.ball.last !== p.side && m.pred && !m.pred.out;
       if (jump) a.J = clamp((p.meet ? p.meet.y : 2) - 1.8, .4, 1.1) * q.s; // 球越高跳越高
       const squat = v => { sx = 1 + .07 * v; sy = 1 - .1 * v; rot = .1 * v * hand; };
-      if (p.air > 0) { lift = Math.sin(Math.PI * (1 - p.air / .85)) * h * .7; rot = Math.sin(this.t * 20) * .3; sw = p.anim > 0 ? 1 : 0; }
+      if (p.air > 0) { lift = Math.sin(Math.PI * (1 - p.air / AIR)) * h * .5; rot = Math.sin(this.t * 20) * .3; sw = p.anim > 0 ? 1 : 0; }
       else if (p.missT > 0 && p.miss === 'dive') { // 飛撲:騰空伸拍、趴地滑行、爬起來
         const u = 1.2 - p.missT, f = Math.min(1, u / .3), up = clamp((u - .95) / .25, 0, 1); key = 'r0'; flip = p.missDir < 0; rot = p.missDir * 1.4 * f * (1 - up); lift = Math.sin(Math.PI * f) * h * .22 + (f === 1 ? h * .1 * (1 - up) : 0);
         if (u > .3 && u < .8 && Math.random() < .3) this.add({ k: 'd', x: p.x + p.missDir * 1.6, z: p.z, vx: p.vx * .05, r: 1, col: '#f6dcb4', life: .35 });

@@ -1,7 +1,7 @@
 // 連線對打檢查:兩支「手機」各跑一場比賽,中間是有延遲、抖動、掉封包的模擬網路。一半的人會衝到網前放小球。
 // node tools/net.js [單程毫秒] [抖動毫秒] [掉包率 0~1] [場數] [主場程度] [客場程度]
 const { Match, CHARS } = require('../engine.js'), ids = Object.keys(CHARS);
-const [, , L = '30', J = '10', LOSS = '.02', N = '60', WA = '普通', WB = '普通'] = process.argv;
+const RUN = require.main === module, [L = '30', J = '10', LOSS = '.02', N = '60', WA = '普通', WB = '普通'] = RUN ? process.argv.slice(2) : [];
 const LV = { 新手: { react: .42, err: .30, pos: .9, blank: .10 }, 普通: { react: .32, err: .19, pos: .5, blank: .04 }, 高手: { react: .24, err: .09, pos: .2, blank: 0 } }, g2 = () => Math.random() + Math.random() - 1, DT = 1 / 120;
 const S = { n: 0, w: 0, sec: 0, pts: 0, ral: 0, hit: 0, perf: 0, chance: 0, lob: 0, smash: 0, kill: 0, stuck: 0, diff: 0, ult: 0, whiff: 0, tryDrop: 0, drop: 0, dropWin: 0 }, jump = [], slowK = [], hang = [];
 
@@ -40,7 +40,8 @@ class Phone {
     const { m } = this, y = m.ball.last === 0 && m.state === 'rally'; const lag = m.lag, hg = m.hang; m.step(DT); if (y && m.lag && m.lag !== lag) slowK.push(1 - (lag - m.lag) / DT); if (y && m.hang < hg) this.hg = (this.hg || 0) + DT; else if (this.hg) { hang.push(this.hg); this.hg = 0; } if (m.ev.length) this.events(t);
   }
 }
-for (let i = 0; i < +N; i++) {
+module.exports = { Phone, LV }; // tools/ult.js 也用同一個模擬真人
+if (RUN) for (let i = 0; i < +N; i++) {
   const a = ids[i % 9], b = ids[(i * 4 + 1 + (i / 9 | 0)) % 9], net = [], A = new Phone({ ids: [a, b], first: i & 1 }, LV[WA]), B = new Phone({ ids: [b, a], first: 1 - (i & 1) }, LV[WB]); A.net = B.net = net; A.peer = B; B.peer = A; let t = 0;
   while ((A.m.state !== 'over' || B.m.state !== 'over') && t < 900) {
     t += DT; for (let j = 0; j < net.length; j++) if (net[j].at <= t) { const k = net.splice(j--, 1)[0]; k.to.got(k, t); }
@@ -53,4 +54,4 @@ for (let i = 0; i < +N; i++) {
   if (A.log.length !== B.log.length) S.diff++; else A.log.forEach((r, k) => { const q = B.log[k], [x, y] = q[7].split('/'); if (r[0] !== 1 - q[0] || r[1] !== q[1] || r[2] !== q[3] || r[3] !== q[2] || r[4] !== q[5] || r[5] !== q[4] || r[6] !== 1 - q[6]) { S.diff++; } });
 }
 const pc = (a, b) => (b ? a / b * 100 : 0).toFixed(0) + '%', q = (a, p) => { a.sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, a.length * p | 0)].toFixed(2) : '-'; };
-console.log(`單程 ${L}~${+L + +J}ms 掉包 ${LOSS}|${WA} 對 ${WB}:主場勝 ${pc(S.w, S.n)}|${(S.sec / S.n).toFixed(0)} 秒/場 來回 ${(S.ral / S.pts).toFixed(1)} 拍|完美 ${pc(S.perf, S.hit)}|機會球 ${pc(S.chance, S.hit)}(高吊 ${pc(S.lob, S.hit)})|殺球 ${(S.smash / S.n).toFixed(1)}/場 直接得分 ${pc(S.kill, S.smash)}|小球 ${(S.drop / S.n).toFixed(1)}/場 直接得分 ${pc(S.dropWin, S.drop)}|大絕 ${(S.ult / S.n).toFixed(1)}/場|漏接演出 ${(S.whiff / S.n).toFixed(1)}/場|球位置接合 中位 ${q(jump, .5)}m 九成內 ${q(jump, .9)}m 最大 ${q(jump, 1)}m|放慢中位 ${q(slowK, .5)} 最慢一成 ${q(slowK, .1)}|球等回應 ${(hang.length / S.n).toFixed(0)} 次/場 中位 ${q(hang, .5)} 秒 九成內 ${q(hang, .9)} 秒|比分不一致 ${S.diff}|卡住 ${S.stuck}`);
+if (RUN) console.log(`單程 ${L}~${+L + +J}ms 掉包 ${LOSS}|${WA} 對 ${WB}:主場勝 ${pc(S.w, S.n)}|${(S.sec / S.n).toFixed(0)} 秒/場 來回 ${(S.ral / S.pts).toFixed(1)} 拍|完美 ${pc(S.perf, S.hit)}|機會球 ${pc(S.chance, S.hit)}(高吊 ${pc(S.lob, S.hit)})|殺球 ${(S.smash / S.n).toFixed(1)}/場 直接得分 ${pc(S.kill, S.smash)}|小球 ${(S.drop / S.n).toFixed(1)}/場 直接得分 ${pc(S.dropWin, S.drop)}|大絕 ${(S.ult / S.n).toFixed(1)}/場|漏接演出 ${(S.whiff / S.n).toFixed(1)}/場|球位置接合 中位 ${q(jump, .5)}m 九成內 ${q(jump, .9)}m 最大 ${q(jump, 1)}m|放慢中位 ${q(slowK, .5)} 最慢一成 ${q(slowK, .1)}|球等回應 ${(hang.length / S.n).toFixed(0)} 次/場 中位 ${q(hang, .5)} 秒 九成內 ${q(hang, .9)} 秒|比分不一致 ${S.diff}|卡住 ${S.stuck}`);

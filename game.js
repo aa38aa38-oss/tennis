@@ -116,7 +116,7 @@
       if (e.t === 'bounce') { const k = m.ball.kind === 'smash' && m.ball.bounces === 1; k ? SFX.thud() : SFX.bounce(); view.burst(e.x, .1, e.z, '#f6d7a5', k ? 18 : 6); if (k) { view.shake = Math.max(view.shake, 8); for (const r of [2.4, 4.2]) view.add({ k: 'r', x: e.x, y: 0, z: e.z, r, col: '#ffc531', life: r / 10 }); } }
       if (e.t === 'eggbreak') { view.burst(e.x, .1, e.z, '#ffc531', 10); view.text(e.x, e.z, '假的!', '#fff3d6'); }
       if (e.t === 'ult') { showCut(e.id, e.side); view.power(p); Music.ult(); }
-      if (e.t === 'quake') { view.shake = 26; SFX.boom(); }
+      if (e.t === 'quake') { view.shake = 12; SFX.boom(); }
       if (e.t === 'knock') { over(p, '轟退!', '#6fd3ff'); view.shake = 12; }
       if (e.t === 'whiff') { over(p, e.how === 'dive' ? '撲空!' : '揮空!', '#ffb3a8'); if (e.side) { SFX.swing(); view.burst(p.x, 2.6, p.z, '#9fe0ff', 7); } }
       if (e.t === 'early' && e.side === 0) over(p, '太早', '#ffb3a8');
@@ -130,7 +130,7 @@
   // 大絕小圖:從出招那一側的場邊滑進來,球場一直看得到
   function showCut(id, side) {
     const d = document.createElement('div'), k = side ? 'op' : 'me', old = cut.querySelector('.' + k); if (old) old.remove();
-    d.className = 'cut ' + k; d.style.setProperty('--c', Draw.COL[id][3]); d.innerHTML = `<i><img src="${ART[id] && ART[id].cut || portrait(id)}" alt=""></i><b>${CHARS[id].ult}!</b>`;
+    d.className = 'cut ' + k + (id === 'turkey' && !side ? ' thin' : ''); d.style.setProperty('--c', Draw.COL[id][3]); d.innerHTML = `<i><img src="${ART[id] && ART[id].cut || portrait(id)}" alt=""></i><b>${CHARS[id].ult}!</b>`;
     cut.append(d); setTimeout(() => d.remove(), 1300); id === 'rooster' ? SFX.crow() : SFX.cluck();
   }
   function frame(t) {

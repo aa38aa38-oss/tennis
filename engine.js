@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
   const G = 14, HW = 4.1, HL = 11.9, NET = 1.0, R = 0.12, BACK = 12.6, HIGH = 2.6, JUMP = 3, SMASH = .5; // HIGH 站著搆得到的高度,JUMP 跳起來殺球的高度
+  const OIL = 2, AIR = .65; // 大絕強度(秒):炸雞的油漬留多久、暴肥雞把對手震離地面多久。AIR 少於 .5 幾乎沒感覺,超過 .8 對手就來不及跑
 
   const CHARS = {
     rooster: { name: '公雞', role: '均衡主角', spd: 6.2, pow: .58, ctl: .60, reach: 1.25, ult: '破曉啼鳴', desc: '啼聲震暈對手,打出日出火球', tip: '被震暈時狂點螢幕可以提早醒來' },
@@ -10,10 +11,10 @@
     egg:     { name: '蛋雞', role: '技巧欺敵', spd: 6.3, pow: .45, ctl: .80, reach: 1.25, ult: '連環蛋', desc: '同時飛出三顆,只有一顆是真球', tip: '真球才有影子' },
     turkey:  { name: '火雞', role: '變化球', spd: 6.3, pow: .70, ctl: .60, reach: 1.45, ult: '烈焰開屏', desc: '尾羽遮住視線,球從火裡竄出', tip: '看地上的影子判斷落點' },
     chick:   { name: '小雞', role: '極速、力量弱', spd: 7.3, pow: .15, ctl: .60, reach: 1.00, ult: '嘰嘰大軍', desc: '小雞鋪滿後場,自動救三球', tip: '牠們回球很軟,連續進攻就對了' },
-    fried:   { name: '炸雞', role: '快攻手', spd: 7.2, pow: .75, ctl: .45, reach: 1.25, ult: '熱油地獄', desc: '對方場地變油鍋,跑動打滑', tip: '提早移動、小幅修正' },
+    fried:   { name: '炸雞', role: '快攻手', spd: 7.2, pow: .75, ctl: .45, reach: 1.25, ult: '熱油地獄', desc: '對方場地變油鍋,打滑 2 秒', tip: '提早移動、小幅修正' },
     roast:   { name: '烤雞', role: '旋轉球', spd: 6.5, pow: .68, ctl: .70, reach: 1.40, ult: '旋風烤爐', desc: '超大弧度的燙手球', tip: '落地後會反向轉彎' },
     muscle:  { name: '肌肉雞', role: '力量、偏慢', spd: 5.6, pow: 1.0, ctl: .50, reach: 1.45, ult: '蛋白質重砲', desc: '硬接會被連人帶拍轟退', tip: '用「完美」時機就能擋下' },
-    fat:     { name: '暴肥雞', role: '範圍大、最慢', spd: 4.5, pow: .85, ctl: .50, reach: 1.80, ult: '泰山壓頂', desc: '落地引發地震,把對手彈上天', tip: '先站好位,在空中一樣能揮拍' },
+    fat:     { name: '暴肥雞', role: '範圍大、最慢', spd: 4.5, pow: .85, ctl: .50, reach: 1.80, ult: '泰山壓頂', desc: '落地引發地震,把對手震離地面', tip: '先站好位,在空中一樣能揮拍' },
   };
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -201,9 +202,9 @@
       if (ult === 'rooster') o.stun = .8;
       if (ult === 'hen') o.slow = 4.5;
       if (ult === 'turkey') o.blind = 1.7;
-      if (ult === 'fried') o.oil = 6;
+      if (ult === 'fried') o.oil = OIL;
       if (ult === 'roast') o.weak = 1;
-      if (ult === 'fat') o.air = .85;
+      if (ult === 'fat') o.air = AIR;
     }
 
     afterHit(p, q, { serve = false, ult = '', smash = false, kind = '', drop = false } = {}) {
@@ -416,6 +417,6 @@
     }
   }
 
-  const api = { Match, CHARS, HW, HL, NET, predict, clamp, perfectWin };
+  const api = { Match, CHARS, HW, HL, NET, AIR, predict, clamp, perfectWin };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -37,6 +37,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulat
 /* 大絕小圖:貼著場邊,不遮住比賽 */
 #cutin{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .cut{position:absolute;width:min(31%,140px);left:0;top:45%;animation:cutin 1.3s both;--x:-115%}
+.cut.thin{opacity:.45}
 .cut.op{left:auto;right:0;top:22%;--x:115%}
 .cut i{display:block;aspect-ratio:1;padding:5px 7px 5px 0;background:linear-gradient(var(--c),var(--gold));clip-path:polygon(0 0,100% 8%,86% 100%,0 92%)}
 .cut.op i{padding:5px 0 5px 7px;clip-path:polygon(0 8%,100% 0,100% 92%,14% 100%)}

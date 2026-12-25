@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const HUBS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-  const VER = 2, ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', enc = new TextEncoder(), dec = new TextDecoder(), now = () => performance.now(); // 房號不用容易看錯的 0 O 1 I L
+  const VER = 3, ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', enc = new TextEncoder(), dec = new TextDecoder(), now = () => performance.now(); // 房號不用容易看錯的 0 O 1 I L
   const rand = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), v => ABC[v % ABC.length]).join('');
   const clean = s => { s = String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); return s.length === 6 && [...s].every(c => ABC.includes(c)) ? s : ''; };
 
