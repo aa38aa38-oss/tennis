@@ -87,7 +87,7 @@
       const r = this.cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
       this.W = r.width || 375; this.H = r.height || 700; this.d = d; this.cv.width = this.W * d; this.cv.height = this.H * d;
       const pad = Math.max(96, Math.min(140, this.H * .16)); // 底部留給搖桿和打擊鍵
-      this.f = Math.min(3.3 * this.W, (this.H * .828 - pad) / .494); this.oy = this.H * .172 + .232 * this.f; this.bg = null;
+      this.f = Math.min(3.3 * this.W, (this.H * .828 - pad) / .494); this.oy = this.H * .172 + .232 * this.f; this.bg = null; this.top = 0;
     }
     // 攝影機 (0,34,-26),俯角 55 度
     pj(x, y, z) { const dy = 34 - y, dz = z + 26, D = dz * .5736 + dy * .8192; return { x: this.W / 2 + this.f * x / D, y: this.oy + this.f * (dy * .5736 - dz * .8192) / D, s: this.f / D }; }
@@ -121,7 +121,16 @@
     add(o) { this.fx.push(Object.assign({ t: 0, life: .5 }, o)); }
     burst(x, y, z, col, n) { for (let i = 0; i < n; i++) this.add({ k: 'p', x, y, z, vx: (Math.random() - .5) * 9, vy: Math.random() * 7, vz: (Math.random() - .5) * 9, col, life: .35 + Math.random() * .3, r: .1 + Math.random() * .13 }); }
     // id:文字要顯示在哪隻雞頭上,依體型決定高度
-    text(x, z, s, col, n, id) { this.add({ k: 't', x, y: 2.6, z, s, col, n: n || 26, up: 3.3 * (SIZE[id] || 1) - 1.2 + (n > 30 ? 1.2 : 0), life: .8 }); }
+    // 記分板的下緣:字不要飄到它後面
+    roof() { if (!this.top) { const e = document.querySelector('.score'); this.top = e && e.offsetHeight ? e.offsetTop + e.offsetHeight : 0; } return this.top; }
+    text(x, z, s, col, n, id) {
+      const e = { k: 't', x, y: 2.6, z, s, col, n: n || 26, up: 3.3 * (SIZE[id] || 1) - 1.2 + (n > 30 ? 1.2 : 0), life: .8 };
+      if (this.crowd) { // 團隊模式場上人多:新的字會蓋到舊的字時,舊的先淡掉
+        const at = o => { const q = this.pj(o.x, o.y, o.z); return [q.x, Math.max(q.y - q.s * o.up - (o.t || 0) / o.life * 26, this.roof() + o.n)]; }, [ex, ey] = at(e);
+        for (const o of this.fx) if (o.k === 't') { const [ox, oy] = at(o); if (Math.abs(ox - ex) < (o.s.length * o.n + s.length * e.n) * .5 && Math.abs(oy - ey) < (o.n + e.n) * .55) o.t = Math.max(o.t, o.life * .8); }
+      }
+      this.add(e);
+    }
     // 發動大絕:角色在場上爆氣
     power(p) {
       const sz = SIZE[p.id] || 1, col = COL[p.id][3], q = this.pj(p.x, 1.5 * sz, p.z); this.px = q.x; this.py = q.y; this.punch = .95; this.shake = Math.max(this.shake, 9); this.zap = .34; this.flash = 0;
@@ -144,8 +153,9 @@
       c.setTransform(this.d, 0, 0, this.d, 0, 0); this.shake = CALM ? 0 : Math.max(0, this.shake - dt * 26); this.punch = CALM ? 0 : Math.max(0, this.punch - dt * 4);
       const sh = this.shake, zm = 1 + this.punch * this.punch * .07; if (sh) c.drawImage(this.bg, 0, 0, W, H);
       c.translate((Math.random() - .5) * sh, (Math.random() - .5) * sh); c.translate(this.px, this.py); c.scale(zm, zm); c.translate(-this.px, -this.py); c.drawImage(this.bg, 0, 0, W, H);
-      const b = m.off ? { ...m.ball, x: m.ball.x + m.off.x, y: Math.max(.12, m.ball.y + m.off.y), z: m.ball.z + m.off.z } : m.ball, me = m.p[0]; // off:連線時把球平順接到新位置
+      const b = m.off ? { ...m.ball, x: m.ball.x + m.off.x, y: Math.max(.12, m.ball.y + m.off.y), z: m.ball.z + m.off.z } : m.ball, me = m.p[0], T = m.team && this.team; // off:連線時把球平順接到新位置;T:團隊模式多畫的東西(team-ui.js)
       for (const p of m.p) if (p.oil > 0) { c.globalAlpha = Math.min(.75, p.oil); const d = p.side ? 1 : -1; for (let i = 0; i < 9; i++) { const q = this.pj(Math.sin(i * 2.4) * 4, 0, d * (3 + i * 1.25)); c.fillStyle = i % 2 ? '#e0a01e' : '#c98412'; c.beginPath(); c.ellipse(q.x, q.y, q.s * (1.3 + Math.sin(this.t * 4 + i) * .1), q.s * .75, 0, 0, TAU); c.fill(); } c.globalAlpha = 1; }
+      if (T) T.under(this, c, m, dt);
       // 擊球時機圈;高吊球和弱球是金色,可以殺球
       let kill = null;
       if (m.state === 'rally' && b.last === 1 && m.pred && !m.pred.out && !m.decoys.length && me.blind <= 0 && me.ai === null && (!me.manual || me.meet)) {
@@ -154,8 +164,8 @@
         const k = 1 + clamp(left, 0, .8) * 3; c.lineWidth = ok ? 8 : 5; c.strokeStyle = ok ? '#7dff5a' : ch && left < .27 ? '#ff7a1f' : left < .45 ? '#ffc531' : 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(q.x, q.y, R * k, R * .6 * k, 0, 0, TAU); c.stroke();
       }
       // 對手被火雞遮住視線:在我的畫面上只畫淡淡的羽毛,而且墊在人和球後面,才看得到對手往哪裡打
-      const o = m.p[1]; if (o.blind > 0) { const q = this.pj(o.x, 0, o.z); this.fan(c, q.x, q.y, q.s * 2.6, Math.min(.22, o.blind)); }
-      const list = [{ z: 0, f: () => this.net(c) }, ...m.p.map(p => ({ z: p.z, f: () => this.player(c, m, p, dt) })), { z: b.z, f: () => this.ball(c, b, true) }, ...m.decoys.map(d => ({ z: d.z, f: () => this.ball(c, d, false) }))];
+      for (const o of me.ai === null ? [m.p[1]] : m.p) if (o.blind > 0) { const q = this.pj(o.x, 0, o.z); this.fan(c, q.x, q.y, q.s * 2.6, Math.min(.22, o.blind)); }
+      const list = [{ z: 0, f: () => this.net(c) }, ...m.p.map(p => ({ z: p.z, f: () => T ? T.player(this, c, m, p, dt) : this.player(c, m, p, dt) })), ...(T ? T.list(this, c, m, dt) : []), { z: b.z, f: () => this.ball(c, b, true) }, ...m.decoys.map(d => ({ z: d.z, f: () => this.ball(c, d, false) }))];
       for (const p of m.p) if (p.chicks > 0) for (let i = 0; i < 3; i++) { const z = p.side ? 13.6 : -13.6; list.push({ z, f: () => { const q = this.pj((i - 1) * 2.4 + Math.sin(this.t * 5 + i) * .4, 0, z); c.save(); c.translate(q.x, q.y - Math.abs(Math.sin(this.t * 11 + i)) * 7); if (!pose(c, 'chick', 'r' + (Math.floor(this.t * 14 + i) & 3), q.s * 1.7, Math.cos(this.t * 5 + i) < 0)) chicken(c, 'chick', !p.side, 0, q.s * 1.7); c.restore(); } }); }
       // 影子先畫;分身蛋沒有影子
       { const q = this.pj(b.x, 0, b.z); c.fillStyle = 'rgba(20,8,4,.5)'; c.beginPath(); c.ellipse(q.x, q.y, q.s * .3, q.s * .17, 0, 0, TAU); c.fill(); }
@@ -164,15 +174,16 @@
         const e = this.fx[i]; e.t += dt; if (e.t > e.life) { this.fx.splice(i, 1); continue; } const k = e.t / e.life;
         if (e.k === 'p') { e.vy -= 14 * dt; e.x += e.vx * dt; e.y = Math.max(0, e.y + e.vy * dt); e.z += e.vz * dt; const q = this.pj(e.x, e.y, e.z); c.globalAlpha = 1 - k; c.fillStyle = e.col; c.beginPath(); c.arc(q.x, q.y, q.s * e.r, 0, TAU); c.fill(); }
         if (e.k === 'r') { const q = this.pj(e.x, e.y || 0, e.z); c.globalAlpha = 1 - k; c.lineWidth = 6; c.strokeStyle = e.col; c.beginPath(); c.ellipse(q.x, q.y, q.s * e.r * k, q.s * e.r * k * .6, 0, 0, TAU); c.stroke(); }
-        if (e.k === 't') { const q = this.pj(e.x, e.y, e.z); c.globalAlpha = Math.min(1, (1 - k) * 3); this.label(c, e.s, clamp(q.x, e.n * 2.3, W - e.n * 2.3), q.y - q.s * e.up - k * 26, e.n * (1 + .7 * Math.max(0, 1 - e.t * 9)), e.col); }
+        if (e.k === 't') { const q = this.pj(e.x, e.y, e.z); c.globalAlpha = Math.min(1, (1 - k) * 3); this.label(c, e.s, clamp(q.x, e.n * 2.3, W - e.n * 2.3), Math.max(q.y - q.s * e.up - k * 26, this.roof() + e.n), e.n * (1 + .7 * Math.max(0, 1 - e.t * 9)), e.col); }
         if (e.k === 'd') { const q = this.pj(e.x, 0, e.z); c.globalAlpha = (1 - k) * .55; c.fillStyle = e.col; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(q.x + s * q.s * .4 * k - e.vx * k * q.s, q.y - q.s * .25 * k, q.s * (.14 + .3 * k) * e.r, q.s * (.1 + .2 * k) * e.r, 0, 0, TAU); c.fill(); } }
         if (e.k === 's') { const q = this.pj(e.x, e.y, e.z), R = q.s * e.r * (.55 + .45 * Math.min(1, k * 4)); c.globalAlpha = 1 - k * k; for (const [f, col] of [[1, e.col], [.6, '#fff']]) { c.beginPath(); for (let j = 0; j < 16; j++) { const a = e.a + j * TAU / 16, l = R * f * (j % 2 ? .36 : j % 4 ? .72 : 1); c.lineTo(q.x + Math.cos(a) * l, q.y + Math.sin(a) * l); } c.closePath(); c.fillStyle = col; c.fill(); } }
         if (e.k === 'a') { const q = this.pj(e.x, e.y, e.z), R = q.s * e.r, u = Math.min(1, k * 2.2); c.save(); c.globalAlpha = (1 - k) * .85; c.translate(q.x, q.y); c.scale(e.hand, e.up); c.beginPath(); c.arc(0, 0, R, .5, .5 - 3.4 * u, true); c.arc(-R * .12, R * .14, R * .8, .5 - 3.4 * u, .5); c.closePath(); c.fillStyle = e.col; c.fill(); c.restore(); }
         c.globalAlpha = 1;
       }
-      if (kill) this.label(c, '殺!', kill[0], kill[1], 24 + Math.sin(this.t * 16) * 2, '#ffc531');
+      if (kill && !(T && me.stun > 0)) this.label(c, '殺!', kill[0], kill[1], 24 + Math.sin(this.t * 16) * 2, '#ffc531');
       if (this.zap > 0) this.focus(c, dt);
-      if (me.blind > 0) this.fan(c, W / 2, H * .5, H * .5, Math.min(1, me.blind * 3));
+      if (T) T.over(this, c, m, dt);
+      if (me.blind > 0 && me.ai === null) this.fan(c, W / 2, H * .5, H * .5, Math.min(1, me.blind * 3));
       for (const p of m.p) if (p.slow > 0) { const q = this.pj(p.x, 0, p.z); ['吃飽沒?', '穿外套!', '早點睡!', '坐有坐相!', '又在滑手機!'].forEach((s, i) => { const a = this.t * 1.6 + i * TAU / 5; this.label(c, s, Math.max(48, Math.min(W - 48, q.x + Math.cos(a) * W * .24)), q.y - q.s * 1.8 + Math.sin(a) * q.s * 1.9, 17, '#ffd6f2'); }); }
       if (m.state === 'serve' && m.server === 0 && me.ai === null) { const q = this.pj(me.x, 0, me.z), g = m.gauge(), x = q.x > W * .5 ? q.x - q.s * 2.4 : q.x + q.s * 2.2, y = q.y; c.fillStyle = INK; c.fillRect(x - 9, y - 112, 26, 116); c.fillStyle = '#5b3b2b'; c.fillRect(x - 4, y - 107, 16, 106); c.fillStyle = g > .93 ? '#7dff5a' : '#ffc531'; c.fillRect(x - 4, y - 1 - 106 * g, 16, 106 * g); }
     }
@@ -236,7 +247,7 @@
         if (s) squat(Math.min(1, (m.now - s.from) / .09)); else if (p.ai !== null && mine && Math.abs(m.pred.x - p.x) < 2.5) squat(clamp(1 - (m.pred.t - m.now) / .18, 0, 1)); // 出手前先蹲一下蓄力
         if (a.run && !IMG[p.id + 'mv']) lift = Math.abs(Math.sin(this.t * 15)) * h * .06;
       }
-      const sh = 1 - Math.min(.45, lift / h * .6); c.fillStyle = 'rgba(20,8,4,.38)'; c.beginPath(); c.ellipse(q.x, q.y, h * .27 * sh, h * .1 * sh, 0, 0, TAU); c.fill();
+      const sh = 1 - Math.min(.45, lift / h * .6); if (!this.bare) { c.fillStyle = 'rgba(20,8,4,.38)'; c.beginPath(); c.ellipse(q.x, q.y, h * .27 * sh, h * .1 * sh, 0, 0, TAU); c.fill(); }
       if (p.armed) { c.strokeStyle = '#ffc531'; c.lineWidth = 6; c.beginPath(); c.ellipse(q.x, q.y, h * (.36 + Math.sin(this.t * 14) * .04), h * .15, 0, 0, TAU); c.stroke();
         c.globalAlpha = .6; for (let i = 0; i < 9; i++) { const a = (i / 8 - .5) * 1.7, f = .5 + .5 * Math.sin(this.t * 18 + i * 2.3), x = q.x + Math.sin(a) * h * .34, y = q.y - lift, w = h * .08; c.fillStyle = i % 2 ? '#ffc531' : '#ff8a1f'; c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x - w, y - h * .5, x + Math.sin(a) * h * .16, y - h * (.7 + .45 * f)); c.quadraticCurveTo(x + w, y - h * .45, x + w, y); c.fill(); } c.globalAlpha = 1; } // 大絕準備好:身上冒火
       c.save(); c.translate(q.x, q.y - lift); c.rotate(rot); c.scale(sx, sy);
@@ -245,5 +256,5 @@
       if (p.stun > 0) for (let i = 0; i < 4; i++) { const a = this.t * 6 + i * TAU / 4; this.label(c, '★', q.x + Math.cos(a) * h * .3, q.y - h * 1.02 + Math.sin(a) * 7, 18, '#ffc531'); }
     }
   }
-  window.Draw = { View, portrait, load, THEMES, COL };
+  window.Draw = { View, portrait, load, THEMES, COL, SIZE, LEFTY, INK };
 })();

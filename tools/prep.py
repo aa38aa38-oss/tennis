@@ -2,6 +2,7 @@
 # art_src/角色動作表/<id>_sheet.png(2x2:正面待機、正面揮拍、背面待機、背面揮拍)
 # art_src/跑步動作表/<id>_run.png(2x2,側面向右:騰空、落地、過膝、蹬地)
 # art_src/殺球動作表/<id>_smash.png(2x2,背面:跑步右腳、跑步左腳、跳起舉拍、揮拍砸下)
+# art_src/搗蛋動作表/<id>_sneak.png(2x2,側面向右:墊腳尖、抬腿、丟東西、被撞飛)、art_src/陰招道具/props1..3.png(團隊模式,只換這些時加 team)
 # art_src/大絕特寫/<id>_ult.png、art_src/劇情圖卡/story1..5.png、art_src/過關圖卡/clear<第幾關>a|b.png、art_src/球場/court_<場地>.png
 import json, re, sys
 from concurrent.futures import ProcessPoolExecutor
@@ -84,6 +85,44 @@ def one(i):
     if mv: e['mv'] = mv
     return i, e
 
+# 搗蛋雞四格排成一列;道具全部放進固定大小的格子(PC 像素,底部置中),按鈕和球場共用同一張
+PROPS = {'props1': (3, 'alarm yarn fake board pit cage coal band bento'), 'props2': (3, 'whistle slipper wash tickle cling pepper spook swap fart'), 'props3': (2, 'yolk sign snare puff')}
+PC, PCOL = 176, 6
+def sneak(i):
+    f = SRC / '搗蛋動作表' / f'{i}_sneak.png'
+    if not f.exists(): return i, None
+    c = cells(f); x = 0; out = {}; parts = []; ax = np.mean([midx(q) for q in c[:2]]); ay = max(foot(q) for q in c[:2])
+    for n, q in zip('abcd', c):
+        x0, y0, x1, y1 = q.getchannel('A').point(lambda v: 255 if v > 20 else 0).getbbox(); w, h = round((x1 - x0) * MS), round((y1 - y0) * MS)
+        gx, gy = (midx(q), foot(q)) if n in 'cd' else (ax, ay); parts.append((q.crop((x0, y0, x1, y1)).resize((w, h), Image.LANCZOS), x))
+        out[n] = [x, 0, w, h, round((gx - x0) * MS, 1), round((gy - y0) * MS, 1)]; x += w + 4
+    sheet = Image.new('RGBA', (x, max(v[3] for v in out.values())))
+    for q, px in parts: sheet.paste(q, (px, 0))
+    sheet.save(OUT / f'{i}_sneak.webp', quality=84, method=6); return i, {'src': f'assets/{i}_sneak.webp', 'k': MS, 'f': out}
+
+def props():
+    F = {}; L = []
+    for f, (n, names) in PROPS.items():
+        p = SRC / '陰招道具' / f'{f}.png'
+        if not p.exists(): continue
+        im = key(Image.open(p).convert('RGB').resize((1020, 1020), Image.LANCZOS)); s = 1020 // n
+        for j, k in enumerate(names.split()):
+            q = im.crop((j % n * s, j // n * s, (j % n + 1) * s, (j // n + 1) * s)); b = q.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox()
+            if b: L.append((k, q.crop(b)))
+    if not L: return None
+    for i in IDS: # 選單用的蒙面頭像,格子名稱是 m_<id>
+        p = SRC / '搗蛋動作表' / f'{i}_sneak.png'
+        if p.exists(): q = cells(p)[0]; L.append((f'm_{i}', q.crop(q.getchannel('A').point(lambda v: 255 if v > 40 else 0).getbbox())))
+    sheet = Image.new('RGBA', (PC * PCOL, PC * -(-len(L) // PCOL)))
+    for j, (k, q) in enumerate(L):
+        z = (PC - 8) / max(q.size); w, h = max(1, round(q.width * z)), max(1, round(q.height * z)); x, y = j % PCOL * PC, j // PCOL * PC
+        sheet.paste(q.resize((w, h), Image.LANCZOS), (x + (PC - w) // 2, y + PC - 4 - h)); F[k] = [j % PCOL, j // PCOL, w, h]
+    sheet.save(OUT / 'props.webp', quality=80, method=6); return {'src': 'assets/props.webp', 'c': PC, 'cols': PCOL, 'rows': sheet.height // PC, 'f': F}
+
+def team():
+    with ProcessPoolExecutor(3) as ex: q = ex.submit(props); t = {i: e for i, e in ex.map(sneak, IDS) if e}; p = q.result()
+    t.update({'props': p} if p else {}); return t
+
 def cards(fresh=False): # 劇情和過關圖卡;fresh 只轉比較新的
     story = {}
     for f in sorted((SRC / '劇情圖卡').glob('story*.png')) + sorted((SRC / '過關圖卡').glob('clear*.png')):
@@ -92,6 +131,8 @@ def cards(fresh=False): # 劇情和過關圖卡;fresh 只轉比較新的
     return story
 
 if __name__ == '__main__':
+    if 'team' in sys.argv:
+        t = team(); j = OUT / 'art.js'; s = re.sub(r'window\.TEAM_ART=.*?;\n', '', j.read_text('utf-8')); j.write_text(s + 'window.TEAM_ART=' + json.dumps(t) + ';\n', encoding='utf-8', newline='\n'); print({k: list(v['f']) for k, v in t.items()}); sys.exit()
     if 'cards' in sys.argv:
         story = cards(True); j = OUT / 'art.js'; s = re.sub(r'window\.STORY_ART=.*?;\n', lambda _: 'window.STORY_ART=' + json.dumps(story) + ';\n', j.read_text('utf-8')); j.write_text(s, encoding='utf-8'); print(list(story)); sys.exit()
     with ProcessPoolExecutor(4) as ex: art = {i: e for i, e in ex.map(one, IDS) if e}
@@ -101,5 +142,5 @@ if __name__ == '__main__':
         Image.open(f).convert('RGB').save(OUT / f'{f.stem}.webp', quality=84); court[f.stem[6:]] = f'assets/{f.stem}.webp'
     # 傳連結時顯示的預覽圖(1200x630)
     im = Image.open(SRC / '劇情圖卡' / 'story4.png').convert('RGB'); w = im.width; h = round(w * 630 / 1200); im.crop((0, 150, w, 150 + h)).resize((1200, 630), Image.LANCZOS).save(OUT / 'share.jpg', quality=84)
-    (OUT / 'art.js').write_text('window.ART=' + json.dumps(art) + ';\nwindow.STORY_ART=' + json.dumps(story) + ';\nwindow.COURT_ART=' + json.dumps(court) + ';\n', encoding='utf-8')
+    (OUT / 'art.js').write_text('window.ART=' + json.dumps(art) + ';\nwindow.STORY_ART=' + json.dumps(story) + ';\nwindow.COURT_ART=' + json.dumps(court) + ';\nwindow.TEAM_ART=' + json.dumps(team()) + ';\n', encoding='utf-8')
     print({k: list(v) for k, v in art.items()}, list(story), list(court))

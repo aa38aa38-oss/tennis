@@ -1,4 +1,4 @@
-// 流程:選單、劇情、8 強賽、操作、音效
+// 流程:選單、劇情、8 強賽、操作、音效(團隊模式的選單和按鈕在 team-ui.js)
 (function () {
   'use strict';
   const { Match, CHARS, perfectWin } = Engine, { View, portrait, THEMES } = Draw, ART = window.ART || {}, SA = window.STORY_ART || {};
@@ -76,32 +76,36 @@
   /* ---------- 比賽 ---------- */
   // hold:擊中瞬間停格的秒數,slow:殺球後慢動作的秒數
   let room = null; // 跟朋友對打的房間
-  let m = null, running = false, acc = 0, prev = 0, ctx = null, hold = 0, slow = 0, face = '';
+  let m = null, running = false, acc = 0, prev = 0, ctx = null, hold = 0, slow = 0, face = '', TU = null; // TU:團隊模式(team-ui.js)
+  const mine = () => m.my || 0, body = () => m.hand || m.p[0]; // mine:我方是哪一隊;body:搖桿控制的雞(團隊模式當搗蛋雞時是牠)
   const HINTS = { 0: '點「打擊」發球', 1: '左手搖桿跑位,右手點打擊' };
   function say(s, small) { const e = $('#msg'); e.classList.remove('go'); e.textContent = s; if (small) { const k = document.createElement('small'); k.textContent = small; e.append(k); } void e.offsetWidth; e.classList.add('go'); }
   // c: { me, op, ai, th, win(), lose(), quit() }
   function startMatch(c) {
-    ctx = c; save.last = c.me; store(); view.theme = c.th; view.resize(); view.reset(); hold = slow = 0;
+    ctx = c; if (!c.team) { save.last = c.me; store(); } view.theme = c.th; view.resize(); view.reset(); hold = slow = 0;
     for (const i of [c.me, c.op]) if (ART[i] && ART[i].cut) new Image().src = ART[i].cut;
-    Draw.load(c.me); Draw.load(c.op); m = new Match({ ids: [c.me, c.op], ai: [null, c.net ? null : c.ai], stick: true, net: c.net, first: c.first }); release(); clear(); hud.hidden = false; cut.replaceChildren();
-    $('#n0').textContent = CHARS[c.me].name; $('#n1').textContent = CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; Music.play('match'); Music.level(1); say('開打!', HINTS[m.server]);
+    Draw.load(c.me); Draw.load(c.op); m = c.team ? TU.match(c) : new Match({ ids: [c.me, c.op], ai: [null, c.net ? null : c.ai], stick: true, net: c.net, first: c.first }); TU.show(c.team ? m : null); release(); clear(); hud.hidden = false; cut.replaceChildren();
+    $('#n0').textContent = c.team ? '我隊' : CHARS[c.me].name; $('#n1').textContent = c.team ? '對手' : CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; Music.play('match'); Music.level(1); say('開打!', m.hand ? '左手搖桿移動,右手按兩顆陰招' : c.team ? '紫色按鍵:叫隊友使壞' : HINTS[m.server]);
   }
   const P = ['0', '15', '30', '40'];
-  function hudUp() { for (const i of [0, 1]) { $('#p' + i).textContent = P[m.pts[i]]; $('#g' + i).textContent = '●'.repeat(m.games[i]) + '○'.repeat(Math.max(0, m.need - m.games[i])); $('#m' + i).style.width = m.p[i].meter + '%'; } const u = $('#ult'), p = m.p[0]; u.className = p.armed ? 'armed' : p.meter >= 100 ? 'ready' : ''; hitFace(); dropFace(); }
+  function hudUp() { for (const j of [0, 1]) { const i = j ^ mine(); $('#p' + j).textContent = P[m.pts[i]]; $('#g' + j).textContent = '●'.repeat(m.games[i]) + '○'.repeat(Math.max(0, m.need - m.games[i])); $('#m' + j).style.width = m.p[i].meter + '%'; } if (m.team) TU.face(m); if (m.hand) return; const u = $('#ult'), p = m.p[0]; u.className = p.armed ? 'armed' : p.meter >= 100 ? 'ready' : ''; hitFace(); dropFace(); }
   // 打擊鍵:輪到發球、可以殺球、完美時機都直接顯示在按鍵上
   function hitFace() {
     const p = m.p[0], serve = m.state === 'serve' && m.server === 0, mine = m.state === 'rally' && m.ball.last === 1 && p.meet, kill = mine && m.ball.chance && !p.armed, now = mine && !p.swing && m.pred && !m.pred.out && Math.abs(p.meet.t - m.now) < perfectWin(p);
-    const f = (kill ? 'kill' : '') + (now ? ' now' : '') + (hitBtn.classList.contains('on') ? ' on' : ''), t = serve ? '發球' : kill ? '殺球!' : '打擊'; if (f + t === face) return; face = f + t; hitBtn.className = f.trim(); hitBtn.textContent = t;
+    const bop = m.team && m.pest(p) && !(mine && p.meet.t - m.now < .6); // 團隊模式:搗蛋雞靠過來了,可以打飛
+    const f = (bop ? 'bop' : kill ? 'kill' : '') + (now ? ' now' : '') + (hitBtn.classList.contains('on') ? ' on' : ''), t = serve ? '發球' : bop ? '打飛!' : kill ? '殺球!' : '打擊'; if (f + t === face) return; face = f + t; hitBtn.className = f.trim(); hitBtn.textContent = t;
   }
   // 小球鍵:自己在前場、對手站得遠的時候亮起來
   let dface = '';
   function dropFace() { const p = m.p[0], f = (m.state === 'serve' ? 'off' : m.state === 'rally' && m.ball.last === 1 && p.meet && !p.armed && p.z > -7 && m.p[1].z > 8.5 ? 'good' : '') + (dropBtn.classList.contains('on') ? ' on' : ''); if (f !== dface) { dface = f; dropBtn.className = f.trim(); } }
   const over = (p, s, col, n) => view.text(p.x, p.z, s, col, n, p.id);
   function events() {
+    const my = mine();
     for (const e of m.ev) {
+      if (m.team && TU.event(m, e)) continue;
       const p = e.side !== undefined ? m.p[e.side] : null; if (m.net && room) { const g = m.pack(e); if (g) room.link.send(g); }
       if (e.t === 'hit') {
-        const me = e.side === 0; view.impact(e, p); if (e.smash || e.ult) view.trail = [];
+        const me = e.side === 0 && !m.hand; view.impact(e, p); if (e.smash || e.ult) view.trail = [];
         // 擊中瞬間停格,打得越好停越久;殺球再接一小段慢動作
         hold = e.smash ? (e.perfect ? .15 : .12) : e.ult ? .1 : me ? (e.perfect ? .075 : .045) : .025; slow = e.smash ? .28 : 0; if (m.net && me) m.waitFor(hold, e.smash || e.ult ? hold : .025);
         if (e.smash) { SFX.smash(e.perfect); Music.duck(); } else if (e.kind === 'drop') SFX.tap(e.perfect); else SFX.hit(e.q); if (e.ult) SFX.boom();
@@ -109,7 +113,8 @@
         if (e.kind === 'drop') over(p, me && e.perfect ? '完美小球!' : '小球!', '#7df0e0', me && e.perfect ? 30 : 26);
         else if (me && e.drop) over(p, '放太高了', '#ffb3a8');
         else if (me && !e.ult) e.smash ? over(p, e.perfect ? '完美殺球!' : '殺球!', '#ffc531', 38) : over(p, e.perfect ? '完美!' : e.q > .6 ? '不錯' : '勉強', e.perfect ? '#7dff5a' : '#fff8e7', e.perfect ? 30 : 24);
-        if (!me && m.ball.chance) { SFX.chance(); if (m.rally > 1 && e.kind) over(p, e.kind === 'lob' ? '高吊球!' : '弱球!', '#ffc531'); }
+        else if (m.team && e.smash) over(p, '殺球!', '#ffc531', 38);
+        if (!me && !m.hand && m.ball.chance) { SFX.chance(); if (m.rally > 1 && e.kind) over(p, e.kind === 'lob' ? '高吊球!' : '弱球!', '#ffc531'); }
       }
       if (e.t === 'swing' && e.side === 0) SFX.swing();
       if (e.t === 'block') over(p, '擋回來了!', '#6fd3ff');
@@ -119,11 +124,11 @@
       if (e.t === 'quake') { view.shake = 12; SFX.boom(); }
       if (e.t === 'knock') { over(p, '轟退!', '#6fd3ff'); view.shake = 12; }
       if (e.t === 'whiff') { over(p, e.how === 'dive' ? '撲空!' : '揮空!', '#ffb3a8'); if (e.side) { SFX.swing(); view.burst(p.x, 2.6, p.z, '#9fe0ff', 7); } }
-      if (e.t === 'early' && e.side === 0) over(p, '太早', '#ffb3a8');
+      if (e.t === 'early' && e.side === 0) over(p, p.achoo > 0 ? '哈啾!' : '太早', '#ffb3a8');
       if (e.t === 'dive') over(p, '撲救!', '#ffc531');
       if (e.t === 'chicksave') { SFX.cluck(); view.text(e.x, e.z, '嘰!救到了', '#ffd93b'); for (const x of [-2.4, 0, 2.4]) view.add({ k: 'd', x, z: e.side ? 13.2 : -13.2, vx: 0, r: 2, col: '#ffe98a', life: .5 }); }
-      if (e.t === 'point') { (e.side === 0 ? SFX.win : SFX.lose)(); say(e.match ? (e.side === 0 ? '勝利!' : '落敗…') : e.game ? (e.side === 0 ? '拿下一局' : '丟掉一局') : e.why === 'out' ? '出界!' : e.side === 0 ? (e.smash ? '殺球得分!' : e.drop ? '小球得分!' : '得分!') : '失分', e.golden ? '40 平,下一球決勝' : ''); if (!e.match) Music.play(e.golden || [0, 1].some(i => m.pts[i] === 3 && m.games[i] === m.need - 1) ? 'clutch' : 'match'); }
-      if (e.t === 'over') { running = false; Music.play('menu'); hud.hidden = true; const c = ctx; if (e.side === 0) SFX.crow(); (e.side === 0 ? c.win : c.lose)(); }
+      if (e.t === 'point') { const won = e.side === my; (won ? SFX.win : SFX.lose)(); say(e.match ? (won ? '勝利!' : '落敗…') : e.game ? (won ? '拿下一局' : '丟掉一局') : e.why === 'out' ? '出界!' : won ? (e.smash ? '殺球得分!' : e.drop ? '小球得分!' : '得分!') : '失分', e.golden ? '40 平,下一球決勝' : ''); if (!e.match) Music.play(e.golden || [0, 1].some(i => m.pts[i] === 3 && m.games[i] === m.need - 1) ? 'clutch' : 'match'); }
+      if (e.t === 'over') { running = false; Music.play('menu'); hud.hidden = true; const c = ctx; if (e.side === my) SFX.crow(); (e.side === my ? c.win : c.lose)(); }
     }
     m.ev.length = 0;
   }
@@ -150,17 +155,18 @@
   let sp = null, hp = null; const keys = new Set();
   // 搖桿向量:中間一小圈不動作,推到底是全速
   function steer(dx, dy) {
-    const l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / SR), v = r < .18 ? 0 : Math.min(1, (r - .18) / .6), p = m.p[0];
+    const l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / SR), v = r < .18 ? 0 : Math.min(1, (r - .18) / .6), p = body();
     p.mx = dx / l * v; p.mz = -dy / l * v; knob.style.transform = `translate(${dx / l * r * SR}px,${dy / l * r * SR}px)`;
   }
-  function stickOff() { sp = null; stick.classList.remove('on'); stick.style.left = stick.style.top = ''; knob.style.transform = ''; if (m) { m.p[0].mx = m.p[0].mz = 0; keyMove(); } }
+  function stickOff() { sp = null; stick.classList.remove('on'); stick.style.left = stick.style.top = ''; knob.style.transform = ''; if (m) { const p = body(); p.mx = p.mz = 0; keyMove(); } }
   function hitOff() { hp = null; hitBtn.classList.remove('on'); dropBtn.classList.remove('on'); if (m) m.p[0].drag = null; }
   function release() { keys.clear(); stickOff(); hitOff(); }
-  function press() { hitBtn.classList.add('on'); m.press(0); }
+  function press() { if (m.hand) return; hitBtn.classList.add('on'); m.press(0); }
   cv.addEventListener('pointerdown', e => {
     e.preventDefault(); wake(); if (!running) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (m.team && TU.touch(m, e.pointerId, x, y)) { try { cv.setPointerCapture(e.pointerId); } catch (x) { } return; } // 先擦掉螢幕上的蛋黃
     if (x < r.width / 2) {
-      if (sp) return; m.tap(0);
+      if (sp) return; if (!m.hand) m.tap(0);
       // 手指按在哪,搖桿就出現在哪(不超出畫面)
       const cx = Math.max(66, Math.min(r.width / 2, x)), cy = Math.min(r.height - 66, y); sp = { id: e.pointerId, x: r.left + cx, y: r.top + cy };
       stick.style.left = cx + 'px'; stick.style.top = cy + 'px'; stick.classList.add('on'); steer(e.clientX - sp.x, e.clientY - sp.y);
@@ -173,6 +179,7 @@
   });
   const slide = e => {
     if (!running) return;
+    if (m.team && e.buttons) { const r = cv.getBoundingClientRect(); TU.wipe(m, e.pointerId, e.clientX - r.left, e.clientY - r.top); }
     if (sp && e.pointerId === sp.id) steer(e.clientX - sp.x, e.clientY - sp.y);
     if (hp && e.pointerId === hp.id) { const dx = e.clientX - hp.x; if (Math.abs(dx) > 14) m.p[0].drag = Math.max(-1, Math.min(1, dx / 50)); }
   };
@@ -180,12 +187,12 @@
   for (const x of [cv, dropBtn]) { x.addEventListener('pointermove', slide); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) x.addEventListener(k, end); }
   document.addEventListener('pointerup', wake); // iPhone 要在手指放開時才准播放聲音
   $('#app').addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
-  const fire = e => { e.preventDefault(); wake(); if (running && m.useUlt(0)) hudUp(); };
+  const fire = e => { e.preventDefault(); wake(); if (running && !m.hand && m.useUlt(0)) hudUp(); };
   $('#ult').addEventListener('pointerdown', fire);
-  // 電腦鍵盤:方向鍵或 WASD 移動,空白鍵擊球,C 小球,X 大絕
+  // 電腦鍵盤:方向鍵或 WASD 移動,空白鍵擊球,C 小球,X 大絕;團隊模式 Q 陷阱,E 暗招
   const KM = { ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0], ArrowUp: [0, 1], w: [0, 1], ArrowDown: [0, -1], s: [0, -1] }, kn = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  function keyMove() { if (!m || sp) return; let x = 0, z = 0; for (const k of keys) { x += KM[k][0]; z += KM[k][1]; } x = Math.sign(x); z = Math.sign(z); const l = Math.hypot(x, z) || 1; m.p[0].mx = x / l; m.p[0].mz = z / l; }
-  addEventListener('keydown', e => { if (!running || e.repeat) return; const k = kn(e); if (KM[k]) { e.preventDefault(); keys.add(k); keyMove(); } if (k === ' ') { e.preventDefault(); wake(); m.press(0); } if (k === 'c' && m.state !== 'serve') { wake(); m.press(0, true); } if (k === 'x' || k === 'Enter') fire(e); });
+  function keyMove() { if (!m || sp) return; let x = 0, z = 0; for (const k of keys) { x += KM[k][0]; z += KM[k][1]; } x = Math.sign(x); z = Math.sign(z); const l = Math.hypot(x, z) || 1, p = body(); p.mx = x / l; p.mz = z / l; }
+  addEventListener('keydown', e => { if (!running || e.repeat) return; const k = kn(e); if (KM[k]) { e.preventDefault(); keys.add(k); keyMove(); } if (m.team && (k === 'q' || k === 'e')) { wake(); TU.cast(k === 'q' ? 0 : 1); } if (k === 'x' || k === 'Enter') fire(e); if (m.hand) return; if (k === ' ') { e.preventDefault(); wake(); m.press(0); } if (k === 'c' && m.state !== 'serve') { wake(); m.press(0, true); } });
   addEventListener('keyup', e => { if (keys.delete(kn(e)) && running) keyMove(); });
   addEventListener('blur', release);
   addEventListener('resize', () => { view.resize(); if (m && !running) view.draw(m, 0); });
@@ -215,7 +222,7 @@
   }
   function title() {
     const done = save.stage >= STAGES.length;
-    screen('title', `<h1>野雞網球隊</h1><div class="menu">${btn('story', '劇情模式', '', done ? '已破關,可以重新挑戰' : save.stage ? `第 ${save.stage + 1} 關:對戰${CHARS[STAGES[save.stage].id].name}` : '拯救農場,奪下雞王盃')}${btn('single', '單打', 'blue', '自由挑選選手、對手和球場')}${btn('cup', '8 強賽', 'gold', save.cups ? `三連勝奪冠,已奪冠 ${save.cups} 次` : '三連勝就是冠軍')}${btn('friend', '跟朋友對打', 'green', '兩支手機連線,傳連結就能打')}</div>`, { friend: () => friend(), story: done && save.seen >= STAGES.length ? storyDone : save.stage ? storyMap : () => cards(INTRO, storyMap, '出發'), single: () => single(), cup: () => pick('8 強賽:選你的選手', ids, cupStart, title) });
+    screen('title', `<h1>野雞網球隊</h1><div class="menu">${btn('story', '劇情模式', '', done ? '已破關,可以重新挑戰' : save.stage ? `第 ${save.stage + 1} 關:對戰${CHARS[STAGES[save.stage].id].name}` : '拯救農場,奪下雞王盃')}${btn('single', '單打', 'blue', '自由挑選選手、對手和球場')}${btn('cup', '8 強賽', 'gold', save.cups ? `三連勝奪冠,已奪冠 ${save.cups} 次` : '三連勝就是冠軍')}${btn('team', '團隊模式', 'vio', '2 打 2,隊友去對面放陷阱、耍陰招')}${btn('friend', '跟朋友對打', 'green', '兩支手機連線,傳連結就能打')}</div>`, { team: () => TU.menu(), friend: () => friend(), story: done && save.seen >= STAGES.length ? storyDone : save.stage ? storyMap : () => cards(INTRO, storyMap, '出發'), single: () => single(), cup: () => pick('8 強賽:選你的選手', ids, cupStart, title) });
     if (SA.story4) ui.lastChild.style.backgroundImage = `linear-gradient(transparent 45%,rgba(36,19,12,.88)),url(${SA.story4})`;
   }
   // 圖卡劇情。list:[{ pic, lines, stamp }],點畫面任何地方往下,最後一句要按按鈕(last 是按鈕上的字)才離開
@@ -247,9 +254,10 @@
     shot(); say();
   }
   const info = id => { const c = CHARS[id], b = (n, v) => `<span>${n}</span><div><i style="width:${Math.round(v * 100)}%"></i></div>`; return `<h3>${c.name}<em>${c.role}</em></h3><div class="st">${b('速度', c.spd / 7.6)}${b('力量', c.pow)}${b('控球', c.ctl)}${b('範圍', c.reach / 1.8)}</div><p><b>${c.ult}</b>:${c.desc}</p>`; };
-  function pick(head, open, next, back) {
-    let cur = open.includes(save.last) ? save.last : open[0];
-    screen('', `<h2>${head}</h2><div class="grid">${ids.map(i => `<button class="card ${i === cur ? 'on' : ''}" data-act="sel" data-v="${i}" ${open.includes(i) ? '' : 'disabled'}>${img(i)}${open.includes(i) ? CHARS[i].name : '未加入'}</button>`).join('')}</div><div class="info">${info(cur)}</div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('ok', '選這隻', 'gold mid')}</div>`, { sel: v => { cur = v; const d = ui.lastChild; for (const b of d.querySelectorAll('.card')) b.classList.toggle('on', b.dataset.v === v); d.querySelector('.info').innerHTML = info(v); }, ok: () => next(cur), back });
+  // o:團隊模式用,換掉預選的雞(cur)、頭像(img)和下方的介紹(info、after)
+  function pick(head, open, next, back, o = {}) {
+    const tell = o.info || info, done = () => o.after && o.after(ui.lastChild); let cur = o.cur || (open.includes(save.last) ? save.last : open[0]);
+    screen('', `<h2>${head}</h2><div class="grid">${ids.map(i => `<button class="card ${i === cur ? 'on' : ''}" data-act="sel" data-v="${i}" ${open.includes(i) ? '' : 'disabled'}>${(o.img || img)(i)}${open.includes(i) ? CHARS[i].name : '未加入'}</button>`).join('')}</div><div class="info">${tell(cur)}</div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('ok', '選這隻', 'gold mid')}</div>`, { sel: v => { cur = v; const d = ui.lastChild; for (const b of d.querySelectorAll('.card')) b.classList.toggle('on', b.dataset.v === v); d.querySelector('.info').innerHTML = tell(v); done(); }, ok: () => next(cur), back }); done();
   }
   function versus(c, head, quote, back) {
     const o = CHARS[c.op]; Draw.load(c.me); Draw.load(c.op);
@@ -366,7 +374,8 @@
     result(r.won, r.won ? '你贏了!' : '這場輸了', r.score, btn('r', '再打一場', 'gold mid', r.op && r.op.ready ? '朋友準備好了,就等你' : '') + btn('s', '回房間換選手', 'sub mid') + btn('b', '離開', 'sub mid'), { r: back(true), s: back(false), b: leave });
   }
 
-  window.__game = { get room() { return room; }, get m() { return m; }, view, startMatch, events, title, save, sfx: SFX, set running(v) { running = v; } };
+  TU = TeamUI({ $, view, CHARS, btn, img, screen, say, SFX, tone, hiss, buzz, save, store, wake, pick, title, startMatch, m: () => m, running: () => running });
+  window.__game = { get room() { return room; }, get m() { return m; }, view, startMatch, events, title, save, sfx: SFX, team: TU, set running(v) { running = v; } };
   title(); requestAnimationFrame(frame);
   if (new URLSearchParams(location.search).has('scenes')) cards(STAGES.flatMap((x, i) => sceneOf(i + 1)), title, '回主選單'); // 網址加 ?scenes:從頭播放所有過關劇情
   { const q = new URLSearchParams(location.search).get('r'), c = Net.clean(q); let mine = ''; try { mine = Net.clean(sessionStorage.getItem('room')); } catch (e) { } if (c) enter(c, false); else if (q) friend('邀請連結不完整,請朋友再傳一次,或直接輸入房號。'); else if (mine) enter(mine, true); } // 點邀請連結進來,或房主的網頁被重新載入

@@ -151,7 +151,7 @@
     hit(p, aim, q, drop) {
       const b = this.ball, o = this.p[1 - p.side], d = dirOf(p.side), c = p.c;
       const ult = p.armed ? p.id : '', far = q <= .35; let perfect = q >= .95, soft = false;
-      const smash = p.ai === null && b.chance && !ult && !drop && q >= SMASH; // 高吊球和弱球可以殺
+      const smash = (p.ai === null || p.smasher) && b.chance && !ult && !drop && q >= SMASH; // 高吊球和弱球可以殺(smasher:團隊模式的電腦也會殺球)
       if (b.heavy && !perfect && !ult) { p.stun = .6; p.vx = -Math.sign(b.x - p.x || 1) * 6; soft = true; this.emit('knock', { side: p.side }); }
       if (p.weak && !perfect && !ult) soft = true;
       p.weak = 0;
@@ -168,7 +168,7 @@
       const blk = this.net && b.kind === 'smash' && !smash; if (blk) this.emit('block', { side: p.side });
       // 跟朋友對打:打得勉強、撲救、沒完美擋下殺球,都會回出讓對方殺球的機會球;跑動中沒抓準也很容易
       // 小球沒抓準會浮得又高又深,變成弱球
-      const kind = smash ? 'smash' : ult ? '' : drop && !soft ? (q <= .5 || (blk && !perfect) ? 'weak' : 'drop') : p.ai !== null ? (soft ? 'weak' : this.pickShot(p)) : !this.net ? '' : soft ? 'weak' : !perfect && (q <= .6 || blk || this.rng() < (.9 - q) * 1.2 + (Math.hypot(p.vx, p.vz) > c.spd * .5 ? .35 : 0)) ? (far || this.rng() < .5 ? 'lob' : 'weak') : '';
+      const kind = smash ? 'smash' : ult ? '' : drop && !soft ? (q <= .5 || (blk && !perfect) ? 'weak' : 'drop') : p.ai !== null ? (soft ? 'weak' : this.pickShot(p)) : !this.net ? (this.team ? this.botch(p, soft) : '') : soft ? 'weak' : !perfect && (q <= .6 || blk || this.rng() < (.9 - q) * 1.2 + (Math.hypot(p.vx, p.vz) > c.spd * .5 ? .35 : 0)) ? (far || this.rng() < .5 ? 'lob' : 'weak') : '';
       if (smash) { p.smashes++; p.smashT = .42; b.y = Math.max(b.y, 1.8); tz = 7.6; speed = (33 + 8 * c.pow) * (perfect ? 1.12 : .9 + .1 * q); tx = clamp(tx * 1.05, -3.8, 3.8); }
       if (ult) {
         p.armed = false; b.fx = ult;
