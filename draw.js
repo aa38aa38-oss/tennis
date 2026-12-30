@@ -158,13 +158,13 @@
       if (T) T.under(this, c, m, dt);
       // 擊球時機圈;高吊球和弱球是金色,可以殺球
       let kill = null;
-      if (m.state === 'rally' && b.last === 1 && m.pred && !m.pred.out && !m.decoys.length && me.blind <= 0 && me.ai === null && (!me.manual || me.meet)) {
+      if (m.state === 'rally' && b.last === 1 && m.pred && !m.pred.out && !m.decoys.length && me.blind <= 0 && m.me && (!me.manual || me.meet)) {
         const g = me.manual ? me.meet : m.pred, left = g.t - m.now, q = this.pj(g.x, 0, Math.max(g.z, -13)), ch = b.chance && !me.armed, R = q.s * (ch ? .95 : .75), ok = Math.abs(left) < perfectWin(me); if (ch) kill = [q.x, q.y + R * .6 + 26];
         c.lineWidth = ch ? 6 : 4; c.strokeStyle = ch ? '#ffc531' : '#fff8e7'; c.beginPath(); c.ellipse(q.x, q.y, R, R * .6, 0, 0, TAU); if (ch) { c.fillStyle = `rgba(255,197,49,${.35 + .2 * Math.sin(this.t * 16)})`; c.fill(); } c.stroke();
         const k = 1 + clamp(left, 0, .8) * 3; c.lineWidth = ok ? 8 : 5; c.strokeStyle = ok ? '#7dff5a' : ch && left < .27 ? '#ff7a1f' : left < .45 ? '#ffc531' : 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(q.x, q.y, R * k, R * .6 * k, 0, 0, TAU); c.stroke();
       }
       // 對手被火雞遮住視線:在我的畫面上只畫淡淡的羽毛,而且墊在人和球後面,才看得到對手往哪裡打
-      for (const o of me.ai === null ? [m.p[1]] : m.p) if (o.blind > 0) { const q = this.pj(o.x, 0, o.z); this.fan(c, q.x, q.y, q.s * 2.6, Math.min(.22, o.blind)); }
+      for (const o of m.me ? [m.p[1]] : m.p) if (o.blind > 0) { const q = this.pj(o.x, 0, o.z); this.fan(c, q.x, q.y, q.s * 2.6, Math.min(.22, o.blind)); }
       const list = [{ z: 0, f: () => this.net(c) }, ...m.p.map(p => ({ z: p.z, f: () => T ? T.player(this, c, m, p, dt) : this.player(c, m, p, dt) })), ...(T ? T.list(this, c, m, dt) : []), { z: b.z, f: () => this.ball(c, b, true) }, ...m.decoys.map(d => ({ z: d.z, f: () => this.ball(c, d, false) }))];
       for (const p of m.p) if (p.chicks > 0) for (let i = 0; i < 3; i++) { const z = p.side ? 13.6 : -13.6; list.push({ z, f: () => { const q = this.pj((i - 1) * 2.4 + Math.sin(this.t * 5 + i) * .4, 0, z); c.save(); c.translate(q.x, q.y - Math.abs(Math.sin(this.t * 11 + i)) * 7); if (!pose(c, 'chick', 'r' + (Math.floor(this.t * 14 + i) & 3), q.s * 1.7, Math.cos(this.t * 5 + i) < 0)) chicken(c, 'chick', !p.side, 0, q.s * 1.7); c.restore(); } }); }
       // 影子先畫;分身蛋沒有影子
@@ -183,9 +183,9 @@
       if (kill && !(T && me.stun > 0)) this.label(c, '殺!', kill[0], kill[1], 24 + Math.sin(this.t * 16) * 2, '#ffc531');
       if (this.zap > 0) this.focus(c, dt);
       if (T) T.over(this, c, m, dt);
-      if (me.blind > 0 && me.ai === null) this.fan(c, W / 2, H * .5, H * .5, Math.min(1, me.blind * 3));
+      if (me.blind > 0 && m.me) this.fan(c, W / 2, H * .5, H * .5, Math.min(1, me.blind * 3));
       for (const p of m.p) if (p.slow > 0) { const q = this.pj(p.x, 0, p.z); ['吃飽沒?', '穿外套!', '早點睡!', '坐有坐相!', '又在滑手機!'].forEach((s, i) => { const a = this.t * 1.6 + i * TAU / 5; this.label(c, s, Math.max(48, Math.min(W - 48, q.x + Math.cos(a) * W * .24)), q.y - q.s * 1.8 + Math.sin(a) * q.s * 1.9, 17, '#ffd6f2'); }); }
-      if (m.state === 'serve' && m.server === 0 && me.ai === null) { const q = this.pj(me.x, 0, me.z), g = m.gauge(), x = q.x > W * .5 ? q.x - q.s * 2.4 : q.x + q.s * 2.2, y = q.y; c.fillStyle = INK; c.fillRect(x - 9, y - 112, 26, 116); c.fillStyle = '#5b3b2b'; c.fillRect(x - 4, y - 107, 16, 106); c.fillStyle = g > .93 ? '#7dff5a' : '#ffc531'; c.fillRect(x - 4, y - 1 - 106 * g, 16, 106 * g); }
+      if (m.state === 'serve' && m.server === 0 && m.me) { const q = this.pj(me.x, 0, me.z), g = m.gauge(), x = q.x > W * .5 ? q.x - q.s * 2.4 : q.x + q.s * 2.2, y = q.y; c.fillStyle = INK; c.fillRect(x - 9, y - 112, 26, 116); c.fillStyle = '#5b3b2b'; c.fillRect(x - 4, y - 107, 16, 106); c.fillStyle = g > .93 ? '#7dff5a' : '#ffc531'; c.fillRect(x - 4, y - 1 - 106 * g, 16, 106 * g); }
     }
     // 殺球集中線和閃光
     focus(c, dt) {

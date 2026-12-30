@@ -64,7 +64,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulat
 /* 選單 */
 #ui{position:absolute;inset:0;pointer-events:none}
 .scr{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;gap:12px;padding:calc(var(--safe-t,env(safe-area-inset-top,0px)) + 16px) 16px calc(var(--safe-b,env(safe-area-inset-bottom,0px)) + 16px);background:#3a2015;overflow:auto}
-.scr.dim{background:rgba(26,12,6,.86);justify-content:center}
+.scr.dim{background:rgba(26,12,6,.86)}.dim>:first-child{margin-top:auto}.dim>:last-child{margin-bottom:auto}/* 置中;放不下時從頂端排起,才捲得到標題 */
 h1{font-size:min(17.5vw,90px);line-height:1;white-space:nowrap;letter-spacing:-.02em;font-weight:900;color:var(--gold);-webkit-text-stroke:14px var(--ink);paint-order:stroke fill}
 .scr h2{font-size:28px;font-weight:900}
 p{line-height:1.6;font-size:17px}
@@ -118,6 +118,17 @@ p{line-height:1.6;font-size:17px}
 .vs em{display:block;font-style:normal;font-size:15px;font-weight:700;opacity:.8}.vs em.ok{color:#7dff5a;opacity:1}
 .vs .none{align-self:stretch;display:grid;place-content:center;border:4px dashed #7d5a45;border-radius:12px;min-height:18vh;font-size:17px;color:#d8c4ae}
 .join{display:flex;gap:10px;min-width:0}.join .btn{flex:none;min-height:52px}
+/* 2 打 2 連線房間 */
+.crew{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex-shrink:0}
+.tm{display:grid;gap:6px;align-content:start;min-width:0;padding:5px 6px 7px;background:var(--ink);border-radius:12px;border-top:6px solid var(--red)}.tm.op{border-color:#3d7bd9}
+.tm h3{font-size:16px;line-height:1.2;text-align:center}
+.seat{display:grid;grid-template-columns:auto 1fr;gap:6px;align-items:center;min-width:0;min-height:84px;padding:3px;text-align:left;background:#5b3b2b;border-radius:10px;border:3px solid transparent}
+.seat.bot{background:#402a1f;color:#d8c4ae}.seat.you{border-color:var(--gold)}
+.seat img,.seat .mug{display:block;width:62px;height:66px;object-fit:contain}.seat .mug{height:62px}
+.seat span{display:grid;min-width:0;font-size:14px;line-height:1.28}.seat b{font-size:16px}.seat em{font-style:normal;white-space:nowrap}.seat .ok{color:#7dff5a;font-weight:700}.seat .bad{color:#ffb3a8;font-weight:700}
+.tip{font-size:14px;line-height:1.4;color:#e8d2b8;text-align:center}
+.set{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center}.set p{font-weight:700}
+.foot,.two{display:grid;gap:12px;flex-shrink:0}
 input{font:inherit;font-size:24px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;flex:1;width:0;min-width:0;border:0;border-radius:10px;padding:8px 12px;background:var(--cream);color:var(--ink);user-select:text;-webkit-user-select:text}
 input::placeholder{color:#8a6f5e;letter-spacing:0;font-size:18px}
 #net{font-size:15px;line-height:1.45;color:#e8d2b8;text-align:center}
@@ -127,12 +138,14 @@ input::placeholder{color:#8a6f5e;letter-spacing:0;font-size:18px}
 .mt span:last-child{text-align:right}.mt .l{opacity:.4;text-decoration:line-through}.mt .me{color:var(--gold)}
 .seg button{background:#5b3b2b;min-height:46px;border-radius:10px;font-weight:900}.seg button.on{background:var(--gold);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.shot img,.iris,.stamp{animation:none}#ult.ready,#hit.kill{animation:none}.cut{animation:none}}
-@media (max-width:350px){#drop{width:58px;height:58px;font-size:16px}.sab .sk{width:84px;height:84px}.sab #trap{right:104px}.score{padding:4px 5px 6px;column-gap:4px}.score b{font-size:13px}.score span{font-size:10px;letter-spacing:1px}}
+@media (max-width:350px){.crew{gap:6px}.tm{padding:5px 4px}.seat{gap:3px;padding:2px}.seat img,.seat .mug{width:50px;height:54px}.seat .mug{height:50px}.seat span{font-size:13px}.set button{font-size:14px}#drop{width:58px;height:58px;font-size:16px}.sab .sk{width:84px;height:84px}.sab #trap{right:104px}.score{padding:4px 5px 6px;column-gap:4px}.score b{font-size:13px}.score span{font-size:10px;letter-spacing:1px}}
 @media (max-height:480px){#hud:not(.sab) #trap{right:94px;bottom:calc(var(--safe-b,env(safe-area-inset-bottom,0px)) + 108px)}
   .title h1{font-size:min(15vw,17vh,64px)}.title .menu{display:grid;grid-template-columns:1fr 1fr;gap:12px 10px}.title .menu .btn:first-child{grid-column:1/-1}.title .menu .btn{padding:8px 14px}}
 /* 橫著拿:兩側黑邊空著,提醒轉直 */
 @media (orientation:landscape) and (max-height:480px){body::before{content:'手機轉直,球場更大';position:absolute;left:calc(50% - 294px);top:50%;transform:translateY(-50%);writing-mode:vertical-rl;font-size:15px;letter-spacing:.12em;color:#c9a98c}
-  .story{flex-direction:row}.story .pic{flex:0 0 48%}.story .txt{flex:1;min-width:0;justify-content:space-between;padding-top:62px}.who{top:14px}.stamp{font-size:34px}.stamp small{font-size:16px}}
+  .story{flex-direction:row}.story .pic{flex:0 0 48%}.story .txt{flex:1;min-width:0;justify-content:space-between;padding-top:62px}.who{top:14px}.stamp{font-size:34px}.stamp small{font-size:16px}
+  .scr.room{gap:6px;padding-top:8px}.room h2{font-size:22px;line-height:1.3}.tm{grid-template-columns:1fr 1fr;padding:3px 5px 5px}.tm h3{grid-column:1/-1}.seat{grid-template-columns:1fr;justify-items:center;align-content:start;gap:0;text-align:center}.seat img,.seat .mug{width:46px;height:44px}
+  .foot{display:flex;flex-direction:row-reverse;gap:10px}.foot>*{flex:1}.foot>.btn{flex:.8}.foot .btn{min-height:48px;padding:5px 6px;font-size:16px}.foot small{font-size:12px;line-height:1.3}.two{grid-template-columns:1fr 1fr;gap:10px}.two .btn{padding:8px 12px}.dim{padding-block:8px}}
 @media (max-height:720px){.story .txt p{min-height:0}.card img{height:9vh}.card .mug{height:8.4vh;width:8.4vh}.vs img{height:21vh}.scr{gap:9px}.info{padding:9px 14px}.push{position:sticky;bottom:0;z-index:1}.push::before{content:'';position:absolute;z-index:-1;inset:-14px -16px calc(-16px - var(--safe-b,env(safe-area-inset-bottom,0px)));background:linear-gradient(#3a201500,#3a2015 14px)}}
 @media (max-height:640px) and (orientation:portrait){.card .mug{height:6.6vh;width:6.6vh}.scr:has(.tk){gap:7px}.tk{grid-template-columns:36px 1fr}.tk i{width:36px;height:36px}.info:has(.tk){padding:6px 12px;gap:3px}.tk p{line-height:1.3}}
 @media (max-height:600px) and (orientation:portrait){.story .txt{padding-top:18px;gap:8px}.story .txt p{font-size:18px}.shot img{object-position:50% 20%}.stamp{font-size:30px;bottom:14px;padding:4px 14px 7px}.stamp small{font-size:15px}}

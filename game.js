@@ -1,4 +1,4 @@
-// 流程:選單、劇情、8 強賽、操作、音效(團隊模式的選單和按鈕在 team-ui.js)
+// 流程:選單、劇情、8 強賽、操作、音效(團隊模式的選單和按鈕在 team-ui.js,連線房間在 team-room.js)
 (function () {
   'use strict';
   const { Match, CHARS, perfectWin } = Engine, { View, portrait, THEMES } = Draw, ART = window.ART || {}, SA = window.STORY_ART || {};
@@ -75,17 +75,18 @@
 
   /* ---------- 比賽 ---------- */
   // hold:擊中瞬間停格的秒數,slow:殺球後慢動作的秒數
-  let room = null; // 跟朋友對打的房間
-  let m = null, running = false, acc = 0, prev = 0, ctx = null, hold = 0, slow = 0, face = '', TU = null; // TU:團隊模式(team-ui.js)
+  let room = null; // 跟朋友 1 對 1 的房間
+  let m = null, running = false, acc = 0, prev = 0, ctx = null, hold = 0, slow = 0, face = '', TU = null, TR = null; // TU:團隊模式(team-ui.js),TR:團隊模式的連線房間(team-room.js)
+  const link = () => m && m.net ? m.team ? TR : room : null; // 正在跟朋友連線比賽:比賽用的房間
   const mine = () => m.my || 0, body = () => m.hand || m.p[0]; // mine:我方是哪一隊;body:搖桿控制的雞(團隊模式當搗蛋雞時是牠)
   const HINTS = { 0: '點「打擊」發球', 1: '左手搖桿跑位,右手點打擊' };
   function say(s, small) { const e = $('#msg'); e.classList.remove('go'); e.textContent = s; if (small) { const k = document.createElement('small'); k.textContent = small; e.append(k); } void e.offsetWidth; e.classList.add('go'); }
-  // c: { me, op, ai, th, win(), lose(), quit() }
+  // c: { me, op, ai, th, win(), lose(), quit() };why:連線時換人,從同一個比分重打
   function startMatch(c) {
     ctx = c; if (!c.team) { save.last = c.me; store(); } view.theme = c.th; view.resize(); view.reset(); hold = slow = 0;
     for (const i of [c.me, c.op]) if (ART[i] && ART[i].cut) new Image().src = ART[i].cut;
-    Draw.load(c.me); Draw.load(c.op); m = c.team ? TU.match(c) : new Match({ ids: [c.me, c.op], ai: [null, c.net ? null : c.ai], stick: true, net: c.net, first: c.first }); TU.show(c.team ? m : null); release(); clear(); hud.hidden = false; cut.replaceChildren();
-    $('#n0').textContent = c.team ? '我隊' : CHARS[c.me].name; $('#n1').textContent = c.team ? '對手' : CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; Music.play('match'); Music.level(1); say('開打!', m.hand ? '左手搖桿移動,右手按兩顆陰招' : c.team ? '紫色按鍵:叫隊友使壞' : HINTS[m.server]);
+    Draw.load(c.me); Draw.load(c.op); m = c.team ? TU.match(c) : new Match({ ids: [c.me, c.op], ai: [null, c.net ? null : c.ai], stick: true, net: c.net, first: c.first }); TU.show(c.team ? m : null); if (!c.why) release(); else { hitOff(); sp ? steer(sp.dx, sp.dy) : keyMove(); } clear(); hud.hidden = false; cut.replaceChildren();
+    $('#n0').textContent = c.team ? '我隊' : CHARS[c.me].name; $('#n1').textContent = c.team ? '對手' : CHARS[c.op].name; $('#ultname').innerHTML = CHARS[c.me].ult.replace(/^(.{2,3}?)(..)$/, '$1<br>$2'); hudUp(); running = true; Music.play('match'); Music.level(1); say('開打!', m.hand ? '左手搖桿移動,右手按兩顆陰招' : m.order ? '紫色按鍵:叫隊友使壞' : HINTS[m.server]);
   }
   const P = ['0', '15', '30', '40'];
   function hudUp() { for (const j of [0, 1]) { const i = j ^ mine(); $('#p' + j).textContent = P[m.pts[i]]; $('#g' + j).textContent = '●'.repeat(m.games[i]) + '○'.repeat(Math.max(0, m.need - m.games[i])); $('#m' + j).style.width = m.p[i].meter + '%'; } if (m.team) TU.face(m); if (m.hand) return; const u = $('#ult'), p = m.p[0]; u.className = p.armed ? 'armed' : p.meter >= 100 ? 'ready' : ''; hitFace(); dropFace(); }
@@ -100,14 +101,14 @@
   function dropFace() { const p = m.p[0], f = (m.state === 'serve' ? 'off' : m.state === 'rally' && m.ball.last === 1 && p.meet && !p.armed && p.z > -7 && m.p[1].z > 8.5 ? 'good' : '') + (dropBtn.classList.contains('on') ? ' on' : ''); if (f !== dface) { dface = f; dropBtn.className = f.trim(); } }
   const over = (p, s, col, n) => view.text(p.x, p.z, s, col, n, p.id);
   function events() {
-    const my = mine();
+    const my = mine(), net = link();
     for (const e of m.ev) {
-      if (m.team && TU.event(m, e)) continue;
-      const p = e.side !== undefined ? m.p[e.side] : null; if (m.net && room) { const g = m.pack(e); if (g) room.link.send(g); }
+      if (net) { const g = m.pack(e); if (g) net.send(g); } if (m.team && TU.event(m, e)) continue;
+      const p = e.side !== undefined ? m.p[e.side] : null;
       if (e.t === 'hit') {
         const me = e.side === 0 && !m.hand; view.impact(e, p); if (e.smash || e.ult) view.trail = [];
         // 擊中瞬間停格,打得越好停越久;殺球再接一小段慢動作
-        hold = e.smash ? (e.perfect ? .15 : .12) : e.ult ? .1 : me ? (e.perfect ? .075 : .045) : .025; slow = e.smash ? .28 : 0; if (m.net && me) m.waitFor(hold, e.smash || e.ult ? hold : .025);
+        hold = e.smash ? (e.perfect ? .15 : .12) : e.ult ? .1 : me ? (e.perfect ? .075 : .045) : .025; slow = e.smash ? .28 : 0; if (m.net && m.p[1 - e.side].remote) m.waitFor(hold, e.smash || e.ult ? hold : .025);
         if (e.smash) { SFX.smash(e.perfect); Music.duck(); } else if (e.kind === 'drop') SFX.tap(e.perfect); else SFX.hit(e.q); if (e.ult) SFX.boom();
         if (me) buzz(e.smash || e.ult ? 45 : e.perfect ? 22 : 12);
         if (e.kind === 'drop') over(p, me && e.perfect ? '完美小球!' : '小球!', '#7df0e0', me && e.perfect ? 30 : 26);
@@ -139,10 +140,10 @@
     cut.append(d); setTimeout(() => d.remove(), 1300); id === 'rooster' ? SFX.crow() : SFX.cluck();
   }
   function frame(t) {
-    const far = m && m.net && room, dt = Math.min(far ? .3 : .05, (t - prev) / 1000 || 0); prev = t; // 連線時畫面卡頓要追上進度,不然兩邊會差一截
-    if (room) { if (far) m.rtt = room.link.delay; if (t > (room.tick || 0)) { room.tick = t + 500; netLine(); notice(); } }
+    const far = link(), dt = Math.min(far ? .3 : .05, (t - prev) / 1000 || 0); prev = t; // 連線時畫面卡頓要追上進度,不然兩邊會差一截
+    if (room) { if (far) m.rtt = room.link.delay; if (t > (room.tick || 0)) { room.tick = t + 500; netLine(); notice(); } } TR.tick(t);
     if (running && m) {
-      if (far && room.paused); // 朋友暫停,一起停
+      if (far && far.paused); // 朋友暫停,一起停
       else if (hold > 0) { hold -= dt; if (far && hold < 0) acc -= hold; }
       else { acc += dt * (slow > 0 ? .5 : 1); slow -= dt; while (acc >= 1 / 120 && running && hold <= 0) { m.step(1 / 120); acc -= 1 / 120; if (m.ev.length) events(); } }
       view.held = hold > 0; hudUp(); view.draw(m, dt);
@@ -155,7 +156,7 @@
   let sp = null, hp = null; const keys = new Set();
   // 搖桿向量:中間一小圈不動作,推到底是全速
   function steer(dx, dy) {
-    const l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / SR), v = r < .18 ? 0 : Math.min(1, (r - .18) / .6), p = body();
+    sp.dx = dx; sp.dy = dy; const l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / SR), v = r < .18 ? 0 : Math.min(1, (r - .18) / .6), p = body();
     p.mx = dx / l * v; p.mz = -dy / l * v; knob.style.transform = `translate(${dx / l * r * SR}px,${dy / l * r * SR}px)`;
   }
   function stickOff() { sp = null; stick.classList.remove('on'); stick.style.left = stick.style.top = ''; knob.style.transform = ''; if (m) { const p = body(); p.mx = p.mz = 0; keyMove(); } }
@@ -196,7 +197,7 @@
   addEventListener('keyup', e => { if (keys.delete(kn(e)) && running) keyMove(); });
   addEventListener('blur', release);
   addEventListener('resize', () => { view.resize(); if (m && !running) view.draw(m, 0); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(); if (room && !document.hidden) { room.link.wake(); awake(); } if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(); if (room && !document.hidden) { room.link.wake(); awake(); } if (!document.hidden) TR.wake(); if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 
   /* ---------- 畫面 ---------- */
   let acts = {};
@@ -215,14 +216,14 @@
   const img = id => `<img src="${portrait(id)}" alt="${CHARS[id].name}">`;
 
   function pause() {
-    if (!running) return; running = false; release(); Music.level(.35); const far = m.net && room; if (far) room.link.send({ t: 'pause', on: 1 });
+    if (!running) return; running = false; release(); Music.level(.35); const far = link(); if (far) far.halt(1);
     const word = { music: () => save.music ? '關閉音樂' : '開啟音樂', mute: () => save.mute ? '開啟音效' : '關閉音效', vibe: () => save.vibe ? '關閉震動' : '開啟震動' }, flip = (k, then) => () => { save[k] = !save[k]; store(); if (then) then(); ui.querySelector(`[data-act=${k}]`).textContent = word[k](); };
-    screen('dim', `<h2>暫停中</h2>${far ? '<p>朋友會等你回來。</p>' : ''}${btn('go', '繼續比賽', 'gold mid')}<div class="row">${btn('music', word.music(), 'sub mid')}${btn('mute', word.mute(), 'sub mid')}</div>${canBuzz ? btn('vibe', word.vibe(), 'sub mid') : ''}${btn('quit', far ? '離開對戰' : '放棄這場', 'sub mid')}`, {
-      go: () => { clear(); running = true; Music.level(1); if (far) room.link.send({ t: 'pause', on: 0 }); }, music: flip('music', () => Music.enable(save.music)), mute: flip('mute'), vibe: flip('vibe', () => buzz(30)), quit: () => { hud.hidden = true; cut.replaceChildren(); Music.play('menu'); Music.level(1); ctx.quit(); } });
+    screen('dim', `<h2>暫停中</h2>${far ? `<p>${far.hint}</p>` : ''}${btn('go', '繼續比賽', 'gold mid')}<div class="row">${btn('music', word.music(), 'sub mid')}${btn('mute', word.mute(), 'sub mid')}</div>${canBuzz ? btn('vibe', word.vibe(), 'sub mid') : ''}${btn('quit', far ? '離開對戰' : '放棄這場', 'sub mid')}`, {
+      go: () => { clear(); running = true; Music.level(1); if (far) far.halt(0); }, music: flip('music', () => Music.enable(save.music)), mute: flip('mute'), vibe: flip('vibe', () => buzz(30)), quit: () => { hud.hidden = true; cut.replaceChildren(); Music.play('menu'); Music.level(1); ctx.quit(); } });
   }
   function title() {
     const done = save.stage >= STAGES.length;
-    screen('title', `<h1>野雞網球隊</h1><div class="menu">${btn('story', '劇情模式', '', done ? '已破關,可以重新挑戰' : save.stage ? `第 ${save.stage + 1} 關:對戰${CHARS[STAGES[save.stage].id].name}` : '拯救農場,奪下雞王盃')}${btn('single', '單打', 'blue', '自由挑選選手、對手和球場')}${btn('cup', '8 強賽', 'gold', save.cups ? `三連勝奪冠,已奪冠 ${save.cups} 次` : '三連勝就是冠軍')}${btn('team', '團隊模式', 'vio', '2 打 2,隊友去對面放陷阱、耍陰招')}${btn('friend', '跟朋友對打', 'green', '兩支手機連線,傳連結就能打')}</div>`, { team: () => TU.menu(), friend: () => friend(), story: done && save.seen >= STAGES.length ? storyDone : save.stage ? storyMap : () => cards(INTRO, storyMap, '出發'), single: () => single(), cup: () => pick('8 強賽:選你的選手', ids, cupStart, title) });
+    screen('title', `<h1>野雞網球隊</h1><div class="menu">${btn('story', '劇情模式', '', done ? '已破關,可以重新挑戰' : save.stage ? `第 ${save.stage + 1} 關:對戰${CHARS[STAGES[save.stage].id].name}` : '拯救農場,奪下雞王盃')}${btn('single', '單打', 'blue', '自由挑選選手、對手和球場')}${btn('cup', '8 強賽', 'gold', save.cups ? `三連勝奪冠,已奪冠 ${save.cups} 次` : '三連勝就是冠軍')}${btn('team', '團隊模式', 'vio', '2 打 2,隊友去對面放陷阱、耍陰招')}${btn('friend', '跟朋友對打', 'green', '傳連結就能連線,1 對 1 或 2 打 2')}</div>`, { team: () => TU.menu(), friend: () => friend(), story: done && save.seen >= STAGES.length ? storyDone : save.stage ? storyMap : () => cards(INTRO, storyMap, '出發'), single: () => single(), cup: () => pick('8 強賽:選你的選手', ids, cupStart, title) });
     if (SA.story4) ui.lastChild.style.backgroundImage = `linear-gradient(transparent 45%,rgba(36,19,12,.88)),url(${SA.story4})`;
   }
   // 圖卡劇情。list:[{ pic, lines, stamp }],點畫面任何地方往下,最後一句要按按鈕(last 是按鈕上的字)才離開
@@ -312,7 +313,7 @@
     } });
   }
 
-  /* ---------- 跟朋友對打 ---------- */
+  /* ---------- 跟朋友對打(1 對 1;2 打 2 的房間在 team-room.js) ---------- */
   let lock = null;
   async function awake() { try { if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); } catch (e) { } } // 等朋友的時候不要讓螢幕關掉
   const notice = () => { const e = $('#wait'), r = room, s = !r || r.view !== 'match' ? '' : r.lost && performance.now() - r.lostAt > 15000 ? '朋友還沒回來,想離開請按右上角的暫停' : r.paused ? (r.lost ? '朋友離開畫面了,等候回來…' : '朋友暫停中…') : r.lost ? '朋友斷線了,等候連回來…' : ''; e.hidden = !s; if (e.textContent !== s) e.textContent = s; };
@@ -322,17 +323,19 @@
     else s = room.lost ? '朋友斷線了,等候連回來…' : v && v.rtc && l.rtt !== null ? `兩支手機已直接連線,訊息來回 ${ms} 毫秒。` : performance.now() - room.met < 6000 || l.rtt === null ? '連上朋友了!' : `已連線(經轉接站,會慢一點),訊息來回 ${ms} 毫秒。兩人連同一個 Wi-Fi 通常會更順。`;
     if (e.textContent !== s) e.textContent = s;
   }
-  function friend(note) {
-    const join = () => { const c = Net.clean($('#code').value); c ? enter(c, false) : friend('房號是 6 碼英文和數字,請再看一次。'); };
-    screen('', `<h2>跟朋友對打</h2><p>兩個人各用一支手機,連上網路就能對打,不用註冊。</p>${note ? `<div class="info"><p><b>${note}</b></p></div>` : ''}${btn('mk', '開房間', 'gold', '把連結傳給朋友,點開就能加入')}<div class="info"><h3>朋友已經開好房間</h3><p>點朋友傳來的連結,或在這裡輸入房號。</p><form class="join"><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="6 碼房號" aria-label="房號"><button type="button" class="btn blue mid" data-act="jn">加入</button></form></div><div class="info"><p>兩支手機會直接互傳資料,彼此的網路位址(IP)對方看得到,請只和認識的人對打。</p></div><div class="row push">${btn('b', '返回', 'sub mid')}</div>`, { mk: () => enter(Net.code(), true), jn: join, b: title });
+  // duo:從團隊模式來的,2 打 2 排前面
+  function friend(note, duo) {
+    const join = () => { const c = Net.clean($('#code').value); c ? open(c, false) : friend('房號是 6 或 7 碼的英文和數字,請再看一次。', duo); }, two = btn('mt', '開 2 打 2 房間', duo ? 'gold' : 'vio', '2 到 4 支手機,同一隊或對打都可以,缺的由電腦補'), one = btn('mk', '開 1 對 1 房間', duo ? 'green' : 'gold', '兩支手機,一人一隻雞對打');
+    screen('', `<h2>跟朋友連線</h2><p>每個人用自己的手機,連上網路就能玩,不用註冊。先由一個人開房間,再把連結傳給朋友。</p>${note ? `<div class="info"><p><b>${note}</b></p></div>` : ''}<div class="two">${duo ? two + one : one + two}</div><div class="info"><h3>朋友已經開好房間</h3><p>點朋友傳來的連結,或在這裡輸入房號。</p><form class="join"><input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="房號" aria-label="房號"><button type="button" class="btn blue mid" data-act="jn">加入</button></form></div><div class="info"><p>手機之間會直接互傳資料,彼此的網路位址(IP)對方看得到,請只和認識的人玩。</p></div><div class="row push">${btn('b', '返回', 'sub mid')}</div>`, { mk: () => enter(Net.code(), true), mt: () => TR.enter(Net.code(true), true), jn: join, b: duo ? TU.menu : title });
     ui.querySelector('form').addEventListener('submit', e => { e.preventDefault(); wake(); join(); });
   }
+  const open = (code, host) => Net.isTeam(code) ? TR.enter(code, host) : enter(code, host); // 看房號就知道是哪一種房間
   // 進房間:host 是開房間的人
   function enter(code, host) {
     if (room) { room.link.close(); room = null; }
-    const r = room = { code, host, me: { id: ids.includes(save.last) ? save.last : 'rooster', ready: false }, op: null, th: so.th, view: 'lobby', note: '', lost: false, paused: false, since: performance.now() }, on = f => (...a) => { if (room === r) f(...a); }, out = s => () => { leave(); friend(s); };
+    const r = room = { code, host, hint: '朋友會等你回來。', send: g => r.link.send(g), halt: on => r.link.send({ t: 'pause', on }), me: { id: ids.includes(save.last) ? save.last : 'rooster', ready: false }, op: null, th: so.th, view: 'lobby', note: '', lost: false, paused: false, since: performance.now() }, on = f => (...a) => { if (room === r) f(...a); }, out = s => () => { leave(); friend(s); };
     try { host ? sessionStorage.setItem('room', code) : sessionStorage.removeItem('room'); } catch (e) { } history.replaceState(null, '', location.pathname + (host ? '' : '?r=' + code)); awake();
-    const stop = () => { r.link.state = null; r.lost = r.paused = false; if (r.view === 'match') { running = false; release(); hud.hidden = true; cut.replaceChildren(); Music.play('menu'); Music.level(1); } notice(); };
+    const stop = () => { r.link.state = null; r.lost = r.paused = false; if (r.view === 'match') halt(); notice(); };
     r.link = new Net.Link(code, host, {
       peer: on(() => { stop(); r.met = performance.now(); r.op = { id: '', ready: false }; r.me.ready = false; r.note = ''; tell(); if (r.view !== 'pick') lobby(); }),
       msg: on(o => {
@@ -348,7 +351,8 @@
     });
     lobby();
   }
-  function leave() { if (room) { room.link.close(); room = null; } try { sessionStorage.removeItem('room'); } catch (e) { } history.replaceState(null, '', location.pathname); if (lock) lock.release().catch(() => { }), lock = null; notice(); title(); }
+  const halt = () => { running = false; release(); hud.hidden = true; cut.replaceChildren(); Music.play('menu'); Music.level(1); }, sleep = () => { if (lock) lock.release().catch(() => { }), lock = null; }; // 比賽中斷;不用再讓螢幕亮著
+  function leave() { if (room) { room.link.close(); room = null; } try { sessionStorage.removeItem('room'); } catch (e) { } history.replaceState(null, '', location.pathname); sleep(); notice(); title(); }
   const tell = () => room.link.send({ t: 'me', id: room.me.id, ready: room.me.ready, th: room.th });
   function lobby() {
     const r = room, op = r.op && r.op.id ? r.op : null; r.view = 'lobby';
@@ -374,9 +378,10 @@
     result(r.won, r.won ? '你贏了!' : '這場輸了', r.score, btn('r', '再打一場', 'gold mid', r.op && r.op.ready ? '朋友準備好了,就等你' : '') + btn('s', '回房間換選手', 'sub mid') + btn('b', '離開', 'sub mid'), { r: back(true), s: back(false), b: leave });
   }
 
-  TU = TeamUI({ $, view, CHARS, btn, img, screen, say, SFX, tone, hiss, buzz, save, store, wake, pick, title, startMatch, m: () => m, running: () => running });
-  window.__game = { get room() { return room; }, get m() { return m; }, view, startMatch, events, title, save, sfx: SFX, team: TU, set running(v) { running = v; } };
+  TU = TeamUI({ $, view, CHARS, btn, img, screen, say, SFX, tone, hiss, buzz, save, store, wake, pick, title, startMatch, friend, m: () => m, running: () => running });
+  TR = TeamRoom({ $, CHARS, btn, img, screen, say, save, store, pick, title, startMatch, friend, halt, pause, awake, sleep, TU, m: () => m });
+  window.__game = { get room() { return room; }, tr: TR, get m() { return m; }, view, startMatch, events, title, save, sfx: SFX, team: TU, get running() { return running; }, set running(v) { running = v; } };
   title(); requestAnimationFrame(frame);
   if (new URLSearchParams(location.search).has('scenes')) cards(STAGES.flatMap((x, i) => sceneOf(i + 1)), title, '回主選單'); // 網址加 ?scenes:從頭播放所有過關劇情
-  { const q = new URLSearchParams(location.search).get('r'), c = Net.clean(q); let mine = ''; try { mine = Net.clean(sessionStorage.getItem('room')); } catch (e) { } if (c) enter(c, false); else if (q) friend('邀請連結不完整,請朋友再傳一次,或直接輸入房號。'); else if (mine) enter(mine, true); } // 點邀請連結進來,或房主的網頁被重新載入
+  { const q = new URLSearchParams(location.search).get('r'), c = Net.clean(q); let mine = ''; try { mine = Net.clean(sessionStorage.getItem('room')); } catch (e) { } if (c) open(c, false); else if (q) friend('邀請連結不完整,請朋友再傳一次,或直接輸入房號。'); else if (mine) open(mine, true); } // 點邀請連結進來,或房主的網頁被重新載入
 })();

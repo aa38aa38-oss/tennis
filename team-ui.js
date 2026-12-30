@@ -74,7 +74,7 @@ window.TeamUI = function (G) {
     c.save(); c.translate(q.x, q.y - lift - (fly ? h * .45 : 0)); c.rotate(rot); c.scale((s.face < 0 ? -1 : 1) * sx, sy); if (s.safe > 0 && !s.act && Math.floor(v.t * 14) & 1) c.globalAlpha = .55;
     if (M && ok(i)) { const f = M.f[k], z = h / window.ART[s.id].fi.h / M.k; c.drawImage(i, f[0], f[1], f[2], f[3], -f[4] * z, fly ? -f[3] * z / 2 : -f[5] * z, f[2] * z, f[3] * z); }
     c.restore();
-    if (!fly && s.team === m.my) v.label(c, s.ai === null ? '你' : '隊友', q.x, q.y - lift - h * 1.05, 15, '#ffb0a6');
+    if (!fly && s.team === m.my) v.label(c, s === m.hand ? '你' : '隊友', q.x, q.y - lift - h * 1.05, 15, '#ffb0a6');
   }
 
   // 打球的雞中招時的樣子
@@ -93,13 +93,13 @@ window.TeamUI = function (G) {
     if (p.tickle > 0) v.label(c, '哈', q.x + Math.sin(t * 7) * h * .32, q.y - h * (.95 + .12 * Math.abs(Math.sin(t * 5))), 17, '#ffd6f2');
     if (p.sneeze > 0 && p.achoo <= 0) v.label(c, '哈…', q.x + h * .26, q.y - h * .95, 15, '#e8dcc4');
     // 告訴玩家怎麼脫身
-    if (!p.side && p.ai === null) { const s = p.stun > 0 ? '狂點螢幕!' : p.cling > 0 ? '左右甩搖桿!' : p.flip > 0 ? '左右顛倒!' : ''; if (s) v.label(c, s, clamp(q.x, 78, v.W - 78), q.y + h * .3, 23 + Math.sin(t * 16) * 2, '#7dff5a'); }
+    if (p === m.me) { const s = p.stun > 0 ? '狂點螢幕!' : p.cling > 0 ? '左右甩搖桿!' : p.flip > 0 ? '左右顛倒!' : ''; if (s) v.label(c, s, clamp(q.x, 78, v.W - 78), q.y + h * .3, 23 + Math.sin(t * 16) * 2, '#7dff5a'); }
   }
   const shadeOff = (v, f) => { v.bare = true; f(); v.bare = false; };
 
   // 蛋黃糊在螢幕上,手指滑過就擦掉
   function over(v, c, m) {
-    const p = m.p[0]; if (!goo || p.ai !== null) return; if (p.egg <= 0) { goo = null; return; }
+    const p = m.p[0]; if (!goo || !m.me) return; if (p.egg <= 0) { goo = null; return; }
     goo.y += .12; c.globalAlpha = clamp(p.egg * 1.8, 0, 1); c.drawImage(goo.cv, 0, goo.y, v.W, v.H); c.globalAlpha = 1; if (p.egg > .9) v.label(c, '用手指擦掉!', v.W / 2, v.H * .2, 24, '#fff8e7');
   }
   function splat() {
@@ -111,7 +111,7 @@ window.TeamUI = function (G) {
     }
   }
   // 手指按在蛋黃上:只擦螢幕,不會發球或揮拍
-  function touch(m, id, x, y) { if (!goo || m.p[0].ai !== null || m.p[0].egg <= 0) return false; goo.last.set(id, [x, y]); wipe(m, id, x, y); return y < view.H * .62; }
+  function touch(m, id, x, y) { if (!goo || !m.me || m.p[0].egg <= 0) return false; goo.last.set(id, [x, y]); wipe(m, id, x, y); return y < view.H * .62; }
   function wipe(m, id, x, y) {
     if (!goo) return; const a = goo.last.get(id) || [x, y], g = goo.g; g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 74; g.beginPath(); g.moveTo(a[0], a[1] - goo.y); g.lineTo(x + .01, y - goo.y); g.stroke();
     wipes += Math.hypot(x - a[0], y - a[1]); goo.last.set(id, [x, y]); if (wipes > view.W * 2.1) { m.p[0].egg = 0; goo = null; view.text(m.p[0].x, m.p[0].z, '擦乾淨了!', '#7dff5a', 26, m.p[0].id); }
@@ -138,7 +138,7 @@ window.TeamUI = function (G) {
     if (e.t === 'land') { S.land(); view.add({ k: 'd', x: e.x, z: e.z, vx: 0, r: 2, col: '#f6dcb4', life: .35 }); return true; }
     if (e.t === 'ring') { S.alarm(); pop('alarm', e.x, .8, e.z, { w: WIDE.alarm, vy: 6, spin: 16, life: .6 }); for (const r of [1.6, 3, 4.4]) view.add({ k: 'r', x: e.x, y: .5, z: e.z, r, col: '#ffe14a', life: .2 + r * .06 }); view.shake = Math.max(view.shake, 4); if (!e.hit) view.text(e.x, e.z, '鈴鈴鈴!', '#ffe14a', 24); return true; }
     if (e.t === 'gotcha') {
-      const you = !e.side && p.ai === null; p.why = e.k; if (e.k !== 'whistle' && e.k !== 'alarm' && S[e.k]) S[e.k](); view.text(p.x, p.z, WORD[e.k], mine ? '#ffc531' : '#ff9a8f', 30, p.id); if (you) buzz(35);
+      const you = p === m.me; p.why = e.k; if (e.k !== 'whistle' && e.k !== 'alarm' && S[e.k]) S[e.k](); view.text(p.x, p.z, WORD[e.k], mine ? '#ffc531' : '#ff9a8f', 30, p.id); if (you) buzz(35);
       if (e.k === 'wash') { puff(p.x, p.z, '#ffc531', 16, 2); if (you) splat(); }
       if (e.k === 'whistle' && you) { say('出界!', '……騙你的'); } if (e.k === 'fart') { const s = m.s[e.team]; pop('fart', (p.x + s.x) / 2, 1.3, p.z - .1, { w: 2.2, grow: .7, life: 1.1, vy: .5 }); for (let i = 0; i < 9; i++) view.add({ k: 'd', x: p.x + (Math.random() - .5) * 3, z: p.z + (Math.random() - .5) * 2, vx: 0, r: 2.2, col: '#b3a33a', life: .4 + Math.random() * .5 }); }
       if (e.k === 'pepper') { puff(p.x, p.z, '#e8dcc4', 14, 2.2); pop('puff', p.x, 2.4, p.z - .1, { w: 1.6, grow: .6, life: .5 }); }
@@ -167,24 +167,25 @@ window.TeamUI = function (G) {
     b.addEventListener('pointerdown', e => { e.preventDefault(); G.wake(); cast(j); }); return b;
   });
   const WHY = { far: '再靠近一點', guard: '牠還在提防', out: '搗蛋雞被打飛了' };
-  function cast(j) { const m = G.m(); if (!m || !m.team || !G.running()) return; const w = m.use(m.my, j), b = keys[j]; b.classList.remove('hit', 'no'); void b.offsetWidth; b.classList.add(w === 'ok' ? 'hit' : 'no'); if (WHY[w]) { const s = m.s[m.my], at = w === 'guard' ? m.p[1 - m.my] : s; view.text(at.x, at.z, WHY[w], '#fff8e7', 19, at.id); } }
+  function cast(j) { const m = G.m(); if (!m || !m.team || !(m.hand || m.order) || !G.running()) return; const w = m.use(m.my, j), b = keys[j]; b.classList.remove('hit', 'no'); void b.offsetWidth; b.classList.add(w === 'ok' ? 'hit' : 'no'); if (WHY[w]) { const s = m.s[m.my], at = w === 'guard' ? m.p[1 - m.my] : s; view.text(at.x, at.z, WHY[w], '#fff8e7', 19, at.id); } }
   function face(m) {
-    const s = m.s[m.my]; keys.forEach((b, j) => {
+    if (!m.hand && !m.order) return; const s = m.s[m.my]; keys.forEach((b, j) => {
       const T = m.trick(s, j), cd = s.out > 0 ? Math.max(s.out, s.cd[j]) : s.cd[j], w = m.can(m.my, j), st = cd > 0 ? 'wait' : w === 'ok' ? 'ready' : 'dim', n = cd > 0 ? String(Math.ceil(cd)) : '', k = st + n; b.style.setProperty('--p', clamp(cd / T.cd, 0, 1).toFixed(2)); if (b.dataset.k === k) return; b.dataset.k = k; b.classList.toggle('ready', st === 'ready'); b.classList.toggle('dim', st === 'dim'); b.lastChild.textContent = n;
     });
   }
   const icon = (e, k) => { const f = PR && PR.f[k]; if (!f) return; e.style.backgroundImage = `url(${PR.src})`; e.style.backgroundSize = `${PR.cols * 100}% ${PR.rows * 100}%`; e.style.backgroundPosition = `${f[0] / (PR.cols - 1) * 100}% ${PR.rows > 1 ? f[1] / (PR.rows - 1) * 100 : 0}%`; };
-  function show(m) { // 開賽時換上這隻雞的兩招;m 是空的就收起來
+  function show(m) { // 開賽時換上這隻雞的兩招;m 是空的、或隊友是真人(他自己出招)就收起來
     view.crowd = !!m;
-    keys.forEach((b, j) => { b.hidden = !m; if (!m) return; const T = m.trick(m.s[m.my], j); icon(b.firstChild, PIC[T.k] || T.k); b.children[1].textContent = T.tag; b.setAttribute('aria-label', T.name); b.dataset.k = ''; });
-    $('#hud').classList.toggle('sab', !!m && m.s[m.my].ai === null); goo = null; puffs.length = 0; walk[0].d = walk[1].d = 0;
+    keys.forEach((b, j) => { b.hidden = !m || !(m.hand || m.order); if (b.hidden) return; const T = m.trick(m.s[m.my], j); icon(b.firstChild, PIC[T.k] || T.k); b.children[1].textContent = T.tag; b.setAttribute('aria-label', T.name); b.dataset.k = ''; });
+    $('#hud').classList.toggle('sab', !!m && !!m.hand); goo = null; puffs.length = 0; walk[0].d = walk[1].d = 0;
   }
 
   /* ---------- 開賽 ---------- */
   function match(c) {
+    if (c.net) { const m = new TeamLink.TeamNet({ ...c.team.net, me: c.team.sid }); load('props'); for (const s of m.s) load(s.id); return m; } // 跟朋友連線(team-net.js)
     const t = c.team, mine = t.role === 'sab' ? 1 : 0, two = (a, b) => mine ? [b, a] : [a, b], foe = c.ai; load('props'); load(t.sab); load(t.osab); // two(我方, 對手)
     const m = new Team.TeamMatch({ ids: two(t.hit, t.ohit), ai: mine ? [foe, t.mate] : [null, foe], stick: !mine, first: c.first, sab: two(t.sab, t.osab), sai: mine ? [.3 + .6 * foe, null] : [.8, .3 + .6 * foe], auto: two(false, true), my: mine });
-    m.hand = mine ? m.s[1] : null; return m;
+    m.hand = mine ? m.s[1] : null; m.order = !mine; return m; // order:按鍵是叫隊友使壞
   }
 
   /* ---------- 選單 ---------- */
@@ -193,16 +194,17 @@ window.TeamUI = function (G) {
   const tricks = id => TRICKS[id].map((T, j) => `<div class="tk"><i data-ic="${PIC[T.k] || T.k}"></i><p><b>${j ? '暗招' : '陷阱'}:${T.name}</b>(等 ${T.cd} 秒)<br>${T.desc}</p></div>`).join('');
   const icons = d => d.querySelectorAll('[data-ic]').forEach(e => icon(e, e.dataset.ic));
   const info = id => `<h3>${CHARS[id].name}<em>跑得${CHARS[id].spd > 6.8 ? '很快' : CHARS[id].spd > 5.9 ? '普通快' : '比較慢'}</em></h3>${tricks(id)}`;
+  const mug = i => `<i class="mug" data-ic="m_${i}"></i>`, sabPick = { info, after: icons, img: mug };
   function menu() {
     load('props'); const go = r => () => { T0.role = r; save.team = T0; store(); r === 'hit' ? pickHit(() => pickSab(setup)) : pickSab(() => pickHit(setup)); };
-    screen('', `<h2>團隊模式</h2><p>2 打 2。每隊一隻雞打球,另一隻跑到對面的場地搗蛋。你想當哪一隻?</p>${btn('a', '我來打球', 'blue', '隊友在對面待命,你按按鈕叫牠使壞')}${btn('b', '我來搗蛋', 'vio', '你跑到對面放陷阱、偷襲,隊友幫你打球')}<div class="info"><h3>怎麼玩</h3><p><b>陷阱</b>放在地上,對手踩到才中。<b>暗招</b>直接對人使,有些要靠近才行。</p><p>每招用完要等幾秒,越狠的招等越久。</p><p>對方的搗蛋雞也在你們這邊搗蛋。牠靠近打球的雞時,<b>揮拍就能把牠打飛</b>,幾秒後才回得來。</p></div><div class="row push">${btn('t', '返回', 'sub mid')}</div>`, { a: go('hit'), b: go('sab'), t: G.title });
+    screen('', `<h2>團隊模式</h2><p>2 打 2。每隊一隻雞打球,另一隻跑到對面的場地搗蛋。你想當哪一隻?</p>${btn('a', '我來打球', 'blue', '隊友在對面待命,你按按鈕叫牠使壞')}${btn('b', '我來搗蛋', 'vio', '你跑到對面放陷阱、偷襲,隊友幫你打球')}${btn('c', '跟朋友一起玩', 'green', '2 到 4 支手機連線,同一隊或對打都可以')}<div class="info"><h3>怎麼玩</h3><p><b>陷阱</b>放在地上,對手踩到才中。<b>暗招</b>直接對人使,有些要靠近才行。</p><p>每招用完要等幾秒,越狠的招等越久。</p><p>對方的搗蛋雞也在你們這邊搗蛋。牠靠近打球的雞時,<b>揮拍就能把牠打飛</b>,幾秒後才回得來。</p></div><div class="row push">${btn('t', '返回', 'sub mid')}</div>`, { a: go('hit'), b: go('sab'), c: () => G.friend('', true), t: G.title });
   }
   const mark = r => T0.role === r ? '(你)' : '(隊友)';
   function pickHit(next) { G.pick(`選打球的雞${mark('hit')}`, ids, id => { T0.hit = id; if (T0.sab === id) T0.sab = ids.find(i => i !== id); next(() => pickHit(next)); }, menu, { cur: T0.hit }); }
-  function pickSab(next) { G.pick(`選搗蛋的雞${mark('sab')}`, ids, id => { T0.sab = id; if (T0.hit === id) T0.hit = ids.find(i => i !== id); next(() => pickSab(next)); }, menu, { cur: T0.sab, info, after: icons, img: i => `<i class="mug" data-ic="m_${i}"></i>` }); }
+  function pickSab(next) { G.pick(`選搗蛋的雞${mark('sab')}`, ids, id => { T0.sab = id; if (T0.hit === id) T0.hit = ids.find(i => i !== id); next(() => pickSab(next)); }, menu, { cur: T0.sab, ...sabPick }); }
   const seg = (k, l) => `<div class="row seg">${l.map(([v, t]) => `<button data-act="${k}" data-v="${v}" class="${String(T0[k]) === String(v) ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   function setup() {
-    save.team = T0; store(); if (foes.includes(T0.hit) || foes.includes(T0.sab)) foes = pair(); const [oh, os] = foes, duo = (h, s, me) => `<div class="duo"><div>${img(h)}<em>打球${me && T0.role === 'hit' ? '・你' : ''}</em></div><div><i class="mug" data-ic="m_${s}"></i><em>搗蛋${me && T0.role === 'sab' ? '・你' : ''}</em></div><b>${CHARS[h].name}+${CHARS[s].name}</b></div>`;
+    save.team = T0; store(); if (foes.includes(T0.hit) || foes.includes(T0.sab)) foes = pair(); const [oh, os] = foes, duo = (h, s, me) => `<div class="duo"><div>${img(h)}<em>打球${me && T0.role === 'hit' ? '・你' : ''}</em></div><div>${mug(s)}<em>搗蛋${me && T0.role === 'sab' ? '・你' : ''}</em></div><b>${CHARS[h].name}+${CHARS[s].name}</b></div>`;
     load(T0.sab); load(os); Draw.load(T0.hit); Draw.load(oh); const again = () => setup();
     screen('', `<h2>團隊模式</h2><div class="vs">${duo(T0.hit, T0.sab, true)}<span>VS</span>${duo(oh, os)}</div>${btn('re', '換一組對手', 'sub mid')}<p>對手強度</p>${seg('ai', [[.25, '輕鬆'], [.5, '普通'], [.8, '凶猛']])}<p>球場</p>${seg('th', Object.entries(Draw.THEMES).map(([k, v]) => [k, v.name]))}<div class="info"><p><b>小心${CHARS[os].name}</b>:${TRICKS[os][0].name}(${TRICKS[os][0].tip})、${TRICKS[os][1].name}(${TRICKS[os][1].tip})。</p></div><div class="row push">${btn('back', '返回', 'sub mid')}${btn('ok', '開打', 'gold mid')}</div>`, {
       re: () => { foes = pair(); setup(); }, ai: v => { T0.ai = +v; setup(); }, th: v => { T0.th = v; setup(); }, back: menu, ok: () => {
@@ -212,5 +214,5 @@ window.TeamUI = function (G) {
       } }); icons($('#ui').lastChild);
   }
   view.team = { under, list, player, over };
-  return { menu, match, show, face, event, touch, wipe, cast, sfx: S, get goo() { return goo; } };
+  return { menu, match, show, face, event, touch, wipe, cast, load, icons, mug, sabPick, sfx: S, get goo() { return goo; } };
 };
