@@ -11,28 +11,29 @@
   // cd 用完要等幾秒;t 效果幾秒(對電腦);h 對真人的秒數(沒寫就跟 t 一樣);r 陷阱踩到的範圍(公尺)
   // 越狠、越難躲的招等越久。改數值後跑 node tools/team.js 看 18 招有沒有一樣有用
   const TRICKS = {
-    rooster: [{ k: 'alarm', name: '鬧鐘地雷', tag: '鬧鐘', cd: 8, t: .8, h: .6, r: 2.6, fuse: 2.5, desc: '倒數完大響,旁邊的會嚇到彈起來', tip: '響之前先離開圈圈' },
-      { k: 'whistle', name: '假哨音', tag: '哨音', cd: 9, t: .65, h: .5, desc: '學裁判喊「出界!」,騙對手停下腳步', tip: '球還在飛就繼續打,腳停了一樣能揮拍' }],
-    hen: [{ k: 'yarn', name: '毛線絆腳', tag: '毛線', cd: 8, t: .85, h: .6, r: 1.7, life: 9, desc: '拉一條毛線,跑過去就摔倒', tip: '從毛線兩端繞過去' },
-      { k: 'slipper', name: '飛天拖鞋', tag: '拖鞋', cd: 10, t: .3, h: .7, desc: '瞄準丟過去,打中會眼冒金星', tip: '看到紅圈就離開,拖鞋會丟空' }],
-    egg: [{ k: 'fake', name: '假球蛋', tag: '假球', cd: 8, t: 1.5, h: 1.1, r: .7, life: 7, desc: '三顆畫成網球的蛋到處滾,踩到會滑倒', tip: '真球才有影子和尾巴' },
-      { k: 'wash', name: '蛋洗', tag: '蛋洗', cd: 10, t: 2, h: 2.6, desc: '蛋黃糊住眼睛,看不清楚', tip: '用手指把螢幕上的蛋黃擦掉' }],
-    turkey: [{ k: 'board', name: '人形立牌', tag: '立牌', cd: 8, t: .85, h: .55, r: .95, life: 8, desc: '立一塊自己的紙板,擋路又擋視線', tip: '繞過去,不要直直撞上去' },
-      { k: 'tickle', name: '羽毛搔癢', tag: '搔癢', cd: 10, t: 3.5, near: 3.6, desc: '笑到手軟,下一球變成好殺的弱球', tip: '打出「完美」就不會手軟' }],
-    chick: [{ k: 'pit', name: '嘰嘰施工隊', tag: '挖洞', cd: 9, t: .85, h: .7, r: .9, life: 10, arm: .7, desc: '挖一個洞,掉進去只剩頭露出來', tip: '看到「施工中」的牌子就繞開' },
-      { k: 'cling', name: '抱大腿', tag: '抱腿', cd: 10, t: 1.5, h: 2.2, near: 3.6, desc: '抱住腳不放,跑不快', tip: '左右甩搖桿把牠甩掉' }],
-    fried: [{ k: 'cage', name: '炸籃捕雞器', tag: '炸籃', cd: 10, t: .9, h: .9, r: .82, life: 9, desc: '走進去就被炸籃罩住', tip: '狂點螢幕就能掙脫' },
-      { k: 'pepper', name: '胡椒鹽', tag: '胡椒', cd: 9, t: 2, h: 1.5, near: 6, desc: '一直打噴嚏,揮拍被打斷', tip: '抓兩個噴嚏中間的空檔揮拍' }],
-    roast: [{ k: 'coal', name: '燒紅木炭', tag: '木炭', cd: 8, t: .52, h: .22, r: .9, life: 9, desc: '「燙燙燙!」踩到會彈開一大步', tip: '繞過去,踩到會被彈回原來的方向' },
-      { k: 'spook', name: '背後靈', tag: '嚇人', cd: 10, t: .6, h: 1.1, near: 3.6, desc: '突然站在背後,嚇到左右不分', tip: '左右會相反一下子,搖桿反著推' }],
-    muscle: [{ k: 'band', name: '彈力帶', tag: '彈力帶', cd: 9, t: 2, r: 1.05, life: 9, desc: '勾住腳,跑太遠就被彈回來', tip: '被勾住時先別跑遠,兩秒就鬆開' },
+    rooster: [{ k: 'alarm', name: '鬧鐘地雷', tag: '鬧鐘', cd: 8, t: .8, h: 1, r: 2.6, fuse: 2.5, desc: '倒數完大響,旁邊的會嚇到彈起來', tip: '響之前先離開圈圈' },
+      { k: 'whistle', name: '假哨音', tag: '哨音', cd: 9, t: .65, h: .8, desc: '學裁判喊「出界!」,騙對手停下腳步', tip: '球還在飛就繼續打,腳停了一樣能揮拍' }],
+    hen: [{ k: 'yarn', name: '毛線絆腳', tag: '毛線', cd: 8, t: .85, h: .95, r: 1.7, life: 9, desc: '拉一條毛線,跑過去就摔倒', tip: '從毛線兩端繞過去' },
+      { k: 'slipper', name: '飛天拖鞋', tag: '拖鞋', cd: 10, t: .3, h: .8, desc: '瞄準丟過去,打中會眼冒金星', tip: '看到紅圈就離開,拖鞋會丟空' }],
+    egg: [{ k: 'fake', name: '假球蛋', tag: '假球', cd: 8, t: 1.5, h: 1.8, r: .7, life: 7, desc: '三顆畫成網球的蛋到處滾,踩到會滑倒', tip: '真球才有影子和尾巴' },
+      { k: 'wash', name: '蛋洗', tag: '蛋洗', cd: 10, t: 2, h: 3.8, desc: '蛋黃糊住眼睛,看不清楚', tip: '用手指把螢幕上的蛋黃擦掉' }],
+    turkey: [{ k: 'board', name: '人形立牌', tag: '立牌', cd: 8, t: .85, h: .85, r: .95, life: 8, desc: '立一塊自己的紙板,擋路又擋視線', tip: '繞過去,不要直直撞上去' },
+      { k: 'tickle', name: '羽毛搔癢', tag: '搔癢', cd: 10, t: 3.5, h: .6, near: 3.6, desc: '笑到跑不動,下一球變成好殺的弱球', tip: '打出「完美」就不會變成弱球' }],
+    chick: [{ k: 'pit', name: '嘰嘰施工隊', tag: '挖洞', cd: 9, t: .85, h: 1, r: .9, life: 10, arm: .7, desc: '挖一個洞,掉進去只剩頭露出來', tip: '看到「施工中」的牌子就繞開' },
+      { k: 'cling', name: '抱大腿', tag: '抱腿', cd: 10, t: 1.5, h: 2.6, near: 3.6, desc: '抱住腳不放,跑不快', tip: '左右甩搖桿把牠甩掉' }],
+    fried: [{ k: 'cage', name: '炸籃捕雞器', tag: '炸籃', cd: 10, t: .9, h: 1.05, r: .82, life: 9, desc: '走進去就被炸籃罩住', tip: '狂點螢幕就能掙脫' },
+      { k: 'pepper', name: '胡椒鹽', tag: '胡椒', cd: 9, t: 2, h: 2.1, near: 6, desc: '一直打噴嚏,揮拍被打斷', tip: '抓兩個噴嚏中間的空檔揮拍' }],
+    roast: [{ k: 'coal', name: '燒紅木炭', tag: '木炭', cd: 8, t: .52, h: .32, r: .9, life: 9, desc: '「燙燙燙!」踩到會彈開一大步', tip: '繞過去,踩到會被彈回原來的方向' },
+      { k: 'spook', name: '背後靈', tag: '嚇人', cd: 10, t: .6, h: .85, near: 3.6, desc: '突然站在背後,嚇到左右不分', tip: '左右會相反一下子,搖桿反著推' }],
+    muscle: [{ k: 'band', name: '彈力帶', tag: '彈力帶', cd: 9, t: 2, h: 2.4, r: 1.05, life: 9, desc: '勾住腳,跑太遠就被彈回來', tip: '被勾住時先別跑遠,等它自己鬆開' },
       { k: 'swap', name: '掉包球拍', tag: '掉包', cd: 13, t: 4.5, near: 3.6, desc: '球拍被換成啞鈴,只能把球撈高,讓你們殺球', tip: '啞鈴又短又重,撈完趕快退後,準備擋殺球' }],
-    fat: [{ k: 'bento', name: '便當誘餌', tag: '便當', cd: 8, t: .95, h: .75, r: 3.2, life: 5, desc: '香味會把對手吸過去', tip: '往反方向推搖桿,五秒就沒味道了' },
-      { k: 'fart', name: '臭屁', tag: '臭屁', cd: 9, t: .42, h: .42, near: 3.8, late: true, desc: '把對手熏到退開好幾步', tip: '別讓牠站在你和球的中間' }],
+    fat: [{ k: 'bento', name: '便當誘餌', tag: '便當', cd: 8, t: .95, h: 1.15, r: 3.2, life: 5, desc: '香味會把對手吸過去', tip: '往反方向推搖桿,五秒就沒味道了' },
+      { k: 'fart', name: '臭屁', tag: '臭屁', cd: 9, t: .42, h: .56, near: 3.8, late: true, desc: '把對手熏到退開好幾步', tip: '別讓牠站在你和球的中間' }],
   };
-  const FX = ['guard', 'halt', 'pit', 'trip', 'cage', 'slip', 'cling', 'flip', 'tickle', 'swap', 'sneeze', 'achoo', 'egg', 'hop', 'scare', 'daze', 'eat'];
+  const FX = ['guard', 'halt', 'pit', 'trip', 'cage', 'slip', 'cling', 'flip', 'tickle', 'swap', 'limp', 'sneeze', 'achoo', 'egg', 'hop', 'scare', 'daze', 'eat'];
   const HELD = ['cage', 'trip', 'daze', 'eat', 'pit']; // 動不了、也不能揮拍的,狂點可以提早掙脫
   const WHACK = 2; // 揮拍打得到搗蛋雞的距離
+  const TAP = .06, WAG = 8, LIMP = 2.8; // 真人:狂點一下少定住幾秒、搖桿左右甩幾下才甩得掉抱大腿、被搔癢或掉包後打出弱球還要手軟幾秒
   const REST = 2.5, OUT = 4, LAY = .35, MAX = 2; // 中招後幾秒內不會再中、搗蛋雞被撞飛幾秒、陷阱丟出去幾秒落地、每隊場上最多幾個陷阱
 
   class TeamMatch extends Match {
@@ -46,11 +47,12 @@
     startServe() { super.startServe(); if (this.s) this.reset(); }
     reset() {
       this.traps.length = this.shots.length = 0;
-      for (const p of this.p) { for (const k of FX) p[k] = 0; p.kick = p.band = null; p.c.reach = CHARS[p.id].reach; p.shake = p.lean = 0; p.chase = 0; }
+      for (const p of this.p) { for (const k of FX) p[k] = 0; p.kick = p.band = null; p.c.reach = CHARS[p.id].reach; p.shake = p.lean = p.fell = p.airs = 0; p.chase = 0; }
       for (const s of this.s) { const d = dirOf(s.team); if (s.act && !s.act.done) s.cd[1] *= .3; s.x = (this.rng() < .5 ? -1 : 1) * 4.3; s.z = d * 6.5; s.vx = s.vz = 0; s.act = s.plan = null; s.out = 0; s.safe = 1; s.think = 0; s.tx = s.x; s.tz = s.z; }
     }
     foe(s) { return this.p[1 - s.team]; }
     trick(s, j) { return TRICKS[s.id][j]; }
+    tap(side) { const p = this.p[side]; if (HELD.some(k => p[k] > 0)) p.stun = Math.max(0, p.stun - TAP); else super.tap(side); }
 
     /* ---------- 出招 ---------- */
     // 回傳 'ok',或不能出招的原因:wait 還在等、out 被撞飛、far 太遠、guard 對手剛中過招
@@ -93,28 +95,29 @@
 
     // 中招:回傳有沒有效
     hurt(v, k, T, from) { if (v.guard > 0 || this.state !== 'rally') return false; this.afflict(v, k, T, from); return true; }
+    // 真人中招的秒數用 h;對手是「輕鬆」的電腦時打八折
     afflict(v, k, T, from) {
-      const ai = v.ai !== null, t = ai || T.h === undefined ? T.t : T.h, soft = ai ? 1.15 - .3 * v.ai : 1, s = this.s[1 - v.side], b = this.ball, coming = b.last !== v.side;
+      const ai = v.ai !== null, foe = this.p[1 - v.side].ai, h = T.h * (foe !== null && foe < .4 ? .8 : 1), t = ai || T.h === undefined || k === 'tickle' ? T.t : h, soft = ai ? 1.15 - .3 * v.ai : 1, s = this.s[1 - v.side], b = this.ball, coming = b.last !== v.side;
       let rest = t;
-      if (k === 'alarm') v.air = t;
+      if (k === 'alarm') v.air = v.airs = t;
       if (k === 'whistle') { v.halt = t * soft; if (coming && ai) v.aiErr += this.rnd(-.4, .4); }
       if (k === 'yarn') { v.trip = v.stun = t * soft; v.kick = { x: clamp(v.vx, -4, 4) * .7, z: 0, t: .3 }; v.lean = Math.sign(v.vx) || 1; }
       if (k === 'slipper') v.stun = t * soft;
       if (k === 'fake') { v.slip = t; v.trip = v.stun = t * .45 * soft; v.lean = Math.sign(v.vx) || 1; v.kick = { x: clamp(v.vx, -4, 4) * .5, z: 0, t: .2 }; }
       if (k === 'wash') { v.egg = t; if (ai && coming) this.smear(v); }
       if (k === 'board') { v.daze = v.stun = t * soft; v.kick = { x: -Math.sign(v.vx || v.x - from.x) * 4, z: 0, t: .14 }; }
-      if (k === 'tickle') { v.tickle = t; v.weak = 1; rest = 0; }
+      if (k === 'tickle') { v.tickle = t; v.weak = 1; rest = 0; if (!ai) v.halt = h; } // 真人先笑到彎腰
       if (k === 'pit') v.pit = v.stun = t * soft;
       if (k === 'cling') { v.cling = t * soft; v.shake = 0; v.lean = 0; }
       if (k === 'cage') v.cage = v.stun = t * soft;
       if (k === 'pepper') { v.sneeze = t; v.next = .4; }
       if (k === 'coal') { const l = Math.hypot(v.vx, v.vz) || 1, ux = l > 1 ? v.vx / l : Math.sign(v.x - from.x) || 1, uz = l > 1 ? v.vz / l : 0; v.kick = { x: -ux * 7, z: -uz * 4, t: .3 }; v.halt = t; }
-      if (k === 'spook') { v.flip = t; v.scare = .25; }
+      if (k === 'spook') { v.flip = t; v.scare = ai ? .25 : .35; }
       if (k === 'band') v.band = { x: from.x, z: from.z, t };
       if (k === 'swap') { v.swap = t; v.c.reach = CHARS[v.id].reach * .8; rest = 0; }
       if (k === 'bento') v.eat = v.stun = t * soft;
       if (k === 'fart') { const l = dist(v, from) || 1; v.kick = { x: (v.x - from.x) / l * 7.5, z: (v.z - from.z) / l * 3.5, t }; v.scare = t; }
-      v.guard = rest + REST; s.hits++; const own = this.p[s.team]; own.meter = Math.min(100, own.meter + 5); // 得逞一次,隊友的大招能量多一點
+      v.fell = v.stun; v.guard = rest + REST; s.hits++; const own = this.p[s.team]; own.meter = Math.min(100, own.meter + 5); // 得逞一次,隊友的大招能量多一點
       this.emit('gotcha', { side: v.side, team: s.team, k, x: v.x, z: v.z, from });
     }
 
@@ -222,19 +225,19 @@
       const x0 = p.x, z0 = p.z, d = dirOf(p.side), man = p.manual, mx = p.mx, oil = p.oil, ai = p.ai !== null, was = p.cling, wb = p.tickle;
       for (const k of FX) if (p[k] > 0) p[k] = Math.max(0, p[k] - dt);
       if (p.stun <= 0) for (const k of HELD) p[k] = 0; else for (const k of HELD) if (p[k] > 0) p[k] = p.stun; // 狂點可以提早掙脫
-      if (wb > 0 && p.tickle <= 0) p.weak = 0;
+      if (wb > 0 && p.tickle <= 0) p.weak = 0; if (p.air <= 0) p.airs = 0; // airs、fell:這次飛起來、倒地總共幾秒,給畫面用
       if (p.swap <= 0) p.c.reach = CHARS[p.id].reach;
-      p.focus = (p.tickle > 0 ? .56 : p.swap > 0 ? .72 : 1) * (this.duel ? clamp(1.36 - this.rally * .03, .5, 1) : 1); // 笑到手軟、拿著啞鈴的時候,跑不快,也比較難抓準
-      if (p.sneeze > 0 && (p.next -= dt) <= 0) { p.next = .65; p.achoo = ai ? .24 : .17; if (p.swing) p.swing.q *= ai ? .6 : .85; p.kick = { x: 0, z: -d * 2.2, t: .12 }; this.emit('achoo', { side: p.side, x: p.x, z: p.z }); }
+      p.focus = (p.tickle > 0 ? .42 : p.limp > 0 ? .5 : p.swap > 0 ? .62 : p.egg > 0 ? .75 : 1) * (this.duel ? clamp(1.36 - this.rally * .03, .5, 1) : 1); // 笑到手軟、拿著啞鈴、滿身蛋黃的時候,跑不快,也比較難抓準
+      if (p.sneeze > 0 && (p.next -= dt) <= 0) { p.next = .65; p.achoo = ai ? .24 : .28; if (p.swing) p.swing.q *= .6; p.kick = { x: 0, z: -d * (ai ? 2.2 : 3), t: .12 }; this.emit('achoo', { side: p.side, x: p.x, z: p.z }); }
       if (p.slip > 0) p.oil = Math.max(oil, .01 + dt); if (p.flip > 0 && man) p.mx = -mx;
       super.move(p, dt);
       if (p.slip > 0) p.oil = Math.max(0, oil - dt); p.mx = mx;
       if (p.remote) { if (p.band && (p.band.t -= dt) <= 0) p.band = null; return; }
-      // 抱大腿:真人左右甩四下就甩掉
-      if (was > 0 && man) { const s = Math.abs(mx) > .5 ? Math.sign(mx) : 0; if (s && s !== p.lean) { p.lean = s; if (++p.shake >= 5) p.cling = 0; } }
+      // 抱大腿:真人左右甩幾下就甩掉
+      if (was > 0 && man) { const s = Math.abs(mx) > .5 ? Math.sign(mx) : 0; if (s && s !== p.lean) { p.lean = s; if (++p.shake >= WAG) p.cling = 0; } }
       let x = p.x, z = p.z; const stuck = p.halt > 0 || p.scare > 0;
       if (stuck) { x = x0; z = z0; p.vx = p.vz = 0; }
-      else { const k = p.cling > 0 ? .42 : 1; x = x0 + (x - x0) * k * (p.flip > 0 && ai ? -.9 : 1); z = z0 + (z - z0) * k; }
+      else { const k = p.cling > 0 ? ai ? .42 : .36 : 1; x = x0 + (x - x0) * k * (p.flip > 0 && ai ? -.9 : 1); z = z0 + (z - z0) * k; }
       if (p.kick) { x += p.kick.x * dt; z += p.kick.z * dt; if ((p.kick.t -= dt) <= 0) p.kick = null; }
       if (p.band) { // 彈力帶:離勾住的地方越遠越跑不動,拉到底就彈回來
         const b = p.band, l0 = dist(p, b), l = Math.hypot(x - b.x, z - b.z); b.t -= dt;
@@ -243,18 +246,20 @@
       }
       p.x = clamp(x, -5.6, 5.6); p.z = -d * clamp(-z * d, 1.2, 13.4); if (man) p.tx = p.x;
     }
-    snap(p, x, z) { p.trip = p.stun = p.ai !== null ? .95 : .5; p.band = null; this.emit('snap', { side: p.side, x, z }); }
+    snap(p, x, z) { p.trip = p.stun = p.fell = p.ai !== null ? .95 : .7; p.band = null; this.emit('snap', { side: p.side, x, z }); }
     // 打噴嚏的瞬間不能揮拍
     swipe(side, aim, drop) { const p = this.p[side]; if (p.achoo > 0 && this.state === 'rally') { this.emit('early', { side }); return; } if (this.state === 'rally' && p.stun <= 0) this.whack(p); super.swipe(side, aim, drop); }
     contact(p) { if (p.ai !== null && (p.achoo > 0 || p.air > .1)) return; super.contact(p); }
     hit(p, aim, q, drop) {
       const b = this.ball, ai = p.ai !== null;
-      if (ai) { // 電腦會殺球,也會把球打到隊友放了陷阱的那一邊
-        p.smasher = b.chance && !p.swap && this.rng() < .4 + .5 * p.ai ? 1 : 0; if (p.smasher) q = Math.min(1, q + .2); const t = this.traps.find(t => t.team === p.side && t.k !== 'alarm' && Math.abs(t.x) > .8); if (t && this.rng() < .3 + .4 * p.ai) aim = Math.sign(t.x) * this.rnd(.55, .95);
+      if (ai) { // 電腦會殺球(難度越高殺得越勤;「輕鬆」以外會看準手軟的人,往空檔殺),也會把球打到隊友放了陷阱的那一邊
+        const o = this.p[1 - p.side]; p.smasher = b.chance && !p.swap && this.rng() < (o.ai === null ? .35 + .8 * p.ai : .4 + .5 * p.ai) ? 1 : 0; if (p.smasher && o.limp > 0 && p.ai > .4) aim = -Math.sign(o.x || 1) * this.rnd(.65, 1); if (p.smasher) q = Math.min(1, q + .2); const t = this.traps.find(t => t.team === p.side && t.k !== 'alarm' && Math.abs(t.x) > .8); if (t && this.rng() < .3 + .4 * p.ai) aim = Math.sign(t.x) * this.rnd(.55, .95);
       }
       if (p.swap > 0) { drop = false; q = Math.min(q, .8); } if (p.sneeze > 0 && q < 1) q *= ai ? .75 : .9; if (p.egg > 0 && ai) { q *= .8; p.press += .6; }
-      super.hit(p, aim, q, drop); p.tickle = p.swap = 0; p.c.reach = CHARS[p.id].reach;
+      super.hit(p, aim, q, drop); this.weary(p);
     }
+    // 打完這一拍,搔癢和掉包就結束;真人還會手軟、跑不快:打出弱球的撐到對手殺球,打出「完美」的只剩一下子
+    weary(p) { if (p.ai === null && (p.tickle > 0 || p.swap > 0)) p.limp = this.ball.chance ? LIMP : Math.min(p.tickle, LIMP / 2); p.tickle = p.swap = 0; p.c.reach = CHARS[p.id].reach; }
     // 用啞鈴只能把球撈高;被搔癢沒力氣,變成弱球
     pickShot(p) { return p.swap > 0 ? 'lob' : super.pickShot(p); }
     botch(p, soft, ...a) { return p.swap > 0 ? 'lob' : this.duel ? super.botch(p, soft, ...a) : soft ? 'weak' : ''; }

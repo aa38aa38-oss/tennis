@@ -85,7 +85,7 @@
     take(g) {
       const p = g.s === undefined ? null : this.p[g.s], s = g.tm === undefined ? null : this.s[g.tm], at = { x: num(g.x), z: num(g.z) };
       switch (g.t) {
-        case 'hit': if (this.state === 'point' || (this.state === 'rally' && g.r <= this.rally)) return; super.recv(g, g.s); p.tickle = p.swap = 0; p.c.reach = CHARS[p.id].reach; return; // 四支手機的訊息可能先後顛倒:只收比較新的球
+        case 'hit': if (this.state === 'point' || (this.state === 'rally' && g.r <= this.rally)) return; super.recv(g, g.s); this.weary(p); return; // 四支手機的訊息可能先後顛倒:只收比較新的球
         case 'pt': if (this.state === 'point') return; this.state = 'rally'; super.recv(g, g.s); if (this.winner < 0 && this.late.some(q => q.n === this.n + 1)) this.startServe(); return;
         case 'ult': case 'miss': case 'air': case 'sw': case 'tag': return super.recv(g, g.s);
         case 'trick': {

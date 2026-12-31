@@ -82,15 +82,16 @@ window.TeamUI = function (G) {
     const q = v.pj(p.x, 0, p.z), h = q.s * (p.side ? 3.15 : 3.3) * (SIZE[p.id] || 1), t = v.t; let k = 0;
     c.save();
     if (p.pit > 0) { k = clamp(p.pit * 6, 0, 1); shadeOff(v, () => { prop(v, c, 'pit', p.x, 0, p.z - .55, WIDE.pit * 1.1); c.beginPath(); c.rect(q.x - h, q.y - h * 2, h * 2, h * 2 + q.s * .1); c.clip(); c.translate(Math.sin(t * 40) * 1.5, h * .6 * k); v.player(c, m, p, dt); }); }
-    else if (p.trip > 0) { k = clamp(Math.min(p.trip * 6, (.7 - p.trip) * 9), 0, 1); shade(c, q, h); shadeOff(v, () => { c.translate(q.x, q.y - h * .1 * k); c.rotate(p.lean * 1.45 * k); c.translate(-q.x, -q.y); v.player(c, m, p, dt); }); }
+    else if (p.trip > 0) { k = clamp(Math.min(p.trip * 6, (p.fell - p.trip) * 9), 0, 1); shade(c, q, h); shadeOff(v, () => { c.translate(q.x, q.y - h * .1 * k); c.rotate(p.lean * 1.45 * k); c.translate(-q.x, -q.y); v.player(c, m, p, dt); }); }
     else if (p.hop > 0) { shade(c, q, h); shadeOff(v, () => { c.translate(0, -Math.sin(Math.PI * (1 - p.hop / .34)) * h * .4); v.player(c, m, p, dt); }); }
-    else { if (p.tickle > 0 || p.scare > 0) c.translate(Math.sin(t * 50) * 2.2, 0); if (p.kick && p.achoo > 0) { c.translate(q.x, q.y); c.rotate((p.side ? 1 : -1) * .16); c.translate(-q.x, -q.y); } v.player(c, m, p, dt); }
+    else { if (p.tickle > 0 || p.limp > 0 || p.scare > 0) c.translate(Math.sin(t * 50) * 2.2, 0); if (p.kick && p.achoo > 0) { c.translate(q.x, q.y); c.rotate((p.side ? 1 : -1) * .16); c.translate(-q.x, -q.y); } v.player(c, m, p, dt); }
     c.restore();
-    if (p.cage > 0) prop(v, c, 'cage', p.x + .1 + Math.sin(t * 45) * .06, -.15, p.z - .35, 4.7 * Math.max(.82, SIZE[p.id] || 1), { a: .93, sy: 1 - .5 * clamp(p.cage * 9 - 5.6, 0, .5) });
+    if (p.cage > 0) prop(v, c, 'cage', p.x + .1 + Math.sin(t * 45) * .06, -.15, p.z - .35, 4.7 * Math.max(.82, SIZE[p.id] || 1), { a: .93, sy: 1 - .5 * clamp((.28 - p.fell + p.cage) * 9, 0, .5) });
     if (p.swap > 0) { const hand = Math.abs(p.vx) > 1 ? Math.sign(p.vx) : (Draw.LEFTY[p.id] ? -1 : 1) * (p.side ? -1 : 1), z = SIZE[p.id] || 1; prop(v, c, 'swap', p.x + hand * 1.05 * z, 0, p.z - .1, 1.75 * z, { mid: 1, flip: hand < 0, up: 2.1 * z + Math.sin(t * 9) * .08 }); }
     if (p.flip > 0) for (let i = 0; i < 2; i++) v.label(c, i ? '⇄' : '?', q.x + Math.cos(t * 6 + i * Math.PI) * h * .3, q.y - h * 1.02 + Math.sin(t * 6 + i * Math.PI) * 6, 20, '#c9a2ff');
     if (p.halt > 0 && !p.pit && p.why === 'whistle') v.label(c, '?', q.x + h * .22, q.y - h * 1.02, 26, '#ffe14a');
     if (p.tickle > 0) v.label(c, '哈', q.x + Math.sin(t * 7) * h * .32, q.y - h * (.95 + .12 * Math.abs(Math.sin(t * 5))), 17, '#ffd6f2');
+    if (p.limp > 0) v.label(c, '手軟…', q.x + Math.sin(t * 5) * 3, q.y - h * 1.02, 16, '#ffd6f2');
     if (p.sneeze > 0 && p.achoo <= 0) v.label(c, '哈…', q.x + h * .26, q.y - h * .95, 15, '#e8dcc4');
     // 告訴玩家怎麼脫身
     if (p === m.me) { const s = p.stun > 0 ? '狂點螢幕!' : p.cling > 0 ? '左右甩搖桿!' : p.flip > 0 ? '左右顛倒!' : ''; if (s) v.label(c, s, clamp(q.x, 78, v.W - 78), q.y + h * .3, 23 + Math.sin(t * 16) * 2, '#7dff5a'); }
@@ -100,21 +101,22 @@ window.TeamUI = function (G) {
   // 蛋黃糊在螢幕上,手指滑過就擦掉
   function over(v, c, m) {
     const p = m.p[0]; if (!goo || !m.me) return; if (p.egg <= 0) { goo = null; return; }
-    goo.y += .12; c.globalAlpha = clamp(p.egg * 1.8, 0, 1); c.drawImage(goo.cv, 0, goo.y, v.W, v.H); c.globalAlpha = 1; if (p.egg > .9) v.label(c, '用手指擦掉!', v.W / 2, v.H * .2, 24, '#fff8e7');
+    goo.y += .12; c.globalAlpha = clamp(p.egg * 1.8, 0, 1); c.drawImage(goo.cv, 0, goo.y, v.W, v.H); c.globalAlpha = 1; if (p.egg > .9) v.label(c, '用手指擦掉!', v.W / 2, Math.max(v.H * .2, v.roof() + 22), 24, '#fff8e7');
   }
   function splat() {
-    const cv = document.createElement('canvas'), W = view.W, H = view.H, f = PR && PR.f.yolk; cv.width = W; cv.height = H; const g = cv.getContext('2d'); wipes = 0; goo = { cv, g, y: 0, last: new Map() };
-    for (const [x, y, r, a] of [[.5, .5, .74, 0], [.22, .34, .42, 1.2], [.8, .36, .46, 2.4]]) {
-      g.save(); g.translate(W * x, H * y); g.rotate(a); const s = W * r;
+    const cv = document.createElement('canvas'), W = view.W, H = view.H, u = Math.min(W, H * .55), f = PR && PR.f.yolk; cv.width = W; cv.height = H; const g = cv.getContext('2d'); wipes = 0; goo = { cv, g, u, y: 0, last: new Map() }; // u:蛋黃跟著球場的大小,手機橫放時才不會整片蓋住
+    for (const [x, y, r, a] of [[.24, .24, .44, 3.6], [.78, .22, .4, .7], [.5, .47, .86, 0], [.2, .36, .5, 1.2], [.82, .38, .54, 2.4]]) {
+      g.save(); g.translate(W / 2 + u * (x - .5), H * y); g.rotate(a); const s = u * r;
       if (f && ok(IM.props)) { const C = PR.c, k = s / Math.max(f[2], f[3]); g.drawImage(IM.props, f[0] * C + (C - f[2]) / 2, (f[1] + 1) * C - 4 - f[3], f[2], f[3], -f[2] * k / 2, -f[3] * k / 2, f[2] * k, f[3] * k); }
       else { g.fillStyle = '#fff6dc'; g.beginPath(); g.arc(0, 0, s / 2, 0, TAU); g.fill(); g.fillStyle = '#ffb31f'; g.beginPath(); g.arc(0, 0, s / 4, 0, TAU); g.fill(); } g.restore();
     }
   }
   // 手指按在蛋黃上:只擦螢幕,不會發球或揮拍
-  function touch(m, id, x, y) { if (!goo || !m.me || m.p[0].egg <= 0) return false; goo.last.set(id, [x, y]); wipe(m, id, x, y); return y < view.H * .62; }
+  function touch(m, id, x, y) { if (!goo || !m.me || m.p[0].egg <= 0 || y >= view.H * .62) return false; goo.last.set(id, [x, y]); wipe(m, id, x, y); return true; }
   function wipe(m, id, x, y) {
-    if (!goo) return; const a = goo.last.get(id) || [x, y], g = goo.g; g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 74; g.beginPath(); g.moveTo(a[0], a[1] - goo.y); g.lineTo(x + .01, y - goo.y); g.stroke();
-    wipes += Math.hypot(x - a[0], y - a[1]); goo.last.set(id, [x, y]); if (wipes > view.W * 2.1) { m.p[0].egg = 0; goo = null; view.text(m.p[0].x, m.p[0].z, '擦乾淨了!', '#7dff5a', 26, m.p[0].id); }
+    const a = goo && goo.last.get(id); if (!a) return; const g = goo.g; // 只有特地按在蛋黃上的手指才算,推搖桿和打擊的不算
+    g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = 74; g.beginPath(); g.moveTo(a[0], a[1] - goo.y); g.lineTo(x + .01, y - goo.y); g.stroke();
+    wipes += Math.hypot(x - a[0], y - a[1]); goo.last.set(id, [x, y]); if (wipes > goo.u * 3) { m.p[0].egg = 0; goo = null; view.text(m.p[0].x, m.p[0].z, '擦乾淨了!', '#7dff5a', 26, m.p[0].id); }
   }
 
   /* ---------- 音效 ---------- */
@@ -138,7 +140,7 @@ window.TeamUI = function (G) {
     if (e.t === 'land') { S.land(); view.add({ k: 'd', x: e.x, z: e.z, vx: 0, r: 2, col: '#f6dcb4', life: .35 }); return true; }
     if (e.t === 'ring') { S.alarm(); pop('alarm', e.x, .8, e.z, { w: WIDE.alarm, vy: 6, spin: 16, life: .6 }); for (const r of [1.6, 3, 4.4]) view.add({ k: 'r', x: e.x, y: .5, z: e.z, r, col: '#ffe14a', life: .2 + r * .06 }); view.shake = Math.max(view.shake, 4); if (!e.hit) view.text(e.x, e.z, '鈴鈴鈴!', '#ffe14a', 24); return true; }
     if (e.t === 'gotcha') {
-      const you = p === m.me; p.why = e.k; if (e.k !== 'whistle' && e.k !== 'alarm' && S[e.k]) S[e.k](); view.text(p.x, p.z, WORD[e.k], mine ? '#ffc531' : '#ff9a8f', 30, p.id); if (you) buzz(35);
+      const you = p === m.me; p.why = e.k; if (e.k !== 'whistle' && e.k !== 'alarm' && S[e.k]) S[e.k](); view.text(p.x, p.z, WORD[e.k], mine ? '#ffc531' : '#ff9a8f', 30, p.id); if (you) { buzz([40, 30, 60]); view.shake = Math.max(view.shake, 7); }
       if (e.k === 'wash') { puff(p.x, p.z, '#ffc531', 16, 2); if (you) splat(); }
       if (e.k === 'whistle' && you) { say('出界!', '……騙你的'); } if (e.k === 'fart') { const s = m.s[e.team]; pop('fart', (p.x + s.x) / 2, 1.3, p.z - .1, { w: 2.2, grow: .7, life: 1.1, vy: .5 }); for (let i = 0; i < 9; i++) view.add({ k: 'd', x: p.x + (Math.random() - .5) * 3, z: p.z + (Math.random() - .5) * 2, vx: 0, r: 2.2, col: '#b3a33a', life: .4 + Math.random() * .5 }); }
       if (e.k === 'pepper') { puff(p.x, p.z, '#e8dcc4', 14, 2.2); pop('puff', p.x, 2.4, p.z - .1, { w: 1.6, grow: .6, life: .5 }); }

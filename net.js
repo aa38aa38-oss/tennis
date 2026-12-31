@@ -152,7 +152,7 @@
      每個人把同一份訊息送給大家:事件統一編號,每個人都確認收到了才收掉,所以掉包也不會漏。
      兩兩之間能直連就直連,連不成的走轉接站(送一次,其他人都收得到)。
      名單由房主決定,寫在房主送出的每一包裡;有人重新整理網頁(inst 會變)或離開再回來,都會自己接上。 */
-  const TEAM = 1, ROOM = 4;
+  const TEAM = 2, ROOM = 4;
   class Party {
     // on: list() 名單變了、join(sid) 有人進來或重新整理回來、msg(o, sid) 事件、state(p, sid) 位置、lost(sid, bool) 斷線或恢復、gap(sid) 漏了他的事件、bye(sid, 幾號) 離開、host() 找到房主、closed() 房主關了房間、full()、old()、fail(e)
     constructor(code, host, on, sid) {

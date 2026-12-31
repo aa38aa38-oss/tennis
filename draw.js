@@ -227,7 +227,7 @@
       const wait = s ? s.at - m.now : 9, jump = s && s.smash, mine = m.state === 'rally' && m.ball.last !== p.side && m.pred && !m.pred.out;
       if (jump) a.J = clamp((p.meet ? p.meet.y : 2) - 1.8, .4, 1.1) * q.s; // 球越高跳越高
       const squat = v => { sx = 1 + .07 * v; sy = 1 - .1 * v; rot = .1 * v * hand; };
-      if (p.air > 0) { lift = Math.sin(Math.PI * (1 - p.air / AIR)) * h * .5; rot = Math.sin(this.t * 20) * .3; sw = p.anim > 0 ? 1 : 0; }
+      if (p.air > 0) { lift = Math.sin(Math.PI * (1 - p.air / (p.airs || AIR))) * h * .5; rot = Math.sin(this.t * 20) * .3; sw = p.anim > 0 ? 1 : 0; }
       else if (p.missT > 0 && p.miss === 'dive') { // 飛撲:騰空伸拍、趴地滑行、爬起來
         const u = 1.2 - p.missT, f = Math.min(1, u / .3), up = clamp((u - .95) / .25, 0, 1); key = 'r0'; flip = p.missDir < 0; rot = p.missDir * 1.4 * f * (1 - up); lift = Math.sin(Math.PI * f) * h * .22 + (f === 1 ? h * .1 * (1 - up) : 0);
         if (u > .3 && u < .8 && Math.random() < .3) this.add({ k: 'd', x: p.x + p.missDir * 1.6, z: p.z, vx: p.vx * .05, r: 1, col: '#f6dcb4', life: .35 });

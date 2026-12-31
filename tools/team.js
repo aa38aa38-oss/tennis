@@ -12,22 +12,23 @@ const RUN = require.main === module, [WHO = 'all', N = '144', SK = '.5', MODE = 
 function play(a, b, id, use, S) {
   const human = MODE === 'human', man = human || MODE === 'mate', m = new TeamMatch({ ids: human ? [b, a] : [a, b], ai: man ? [null, sk] : [sk, sk], stick: man, first: S.n & 1, sab: human ? [ids[S.n % 9], id] : [id, ids[S.n % 9]], sai: [.7, .7], auto: human ? [false, use >= 0] : [use >= 0, false] });
   const T = human ? 1 : 0, s = m.s[T]; let P = null; if (man) { P = new Phone({ ids: human ? [b, a] : [a, b] }, LV[LEVEL]); P.m = m; P.net4 = false; bot(P); }
+  let cur = false; // 真人剛中招,看那顆球打不打得回去
   for (let i = 0; m.state !== 'over' && i < 54000; i++) {
     if (use === 0) s.cd[1] = 9; if (use === 1) s.cd[0] = 9; if (use < 0) s.cd = [9, 9];
     if (P) { if (i & 1) P.human(); m.step(DT / 2); m.step(DT / 2); } else m.step(DT);
-    for (const e of m.ev) { if (e.t === 'point') { S.p++; S.w += e.side === T; if (S.on) { S.up++; S.uw += e.side === T; } S.on = false; } if (e.t === 'trick') S.try++; if (e.t === 'gotcha') { S.hit++; S.on = true; } if (e.t === 'dodge') S.see++; if (e.t === 'boot') S.boot++; }
+    for (const e of m.ev) { if (e.t === 'point') { S.p++; S.w += e.side === T; if (S.on) { S.up++; S.uw += e.side === T; } S.on = false; } if (e.t === 'trick') S.try++; if (e.t === 'gotcha') { S.hit++; S.on = cur = true; } if (human && cur && e.t === 'hit' && e.side === 0) { cur = false; S.fine += e.q >= .6 && !['weak', 'lob'].includes(m.ball.kind); } if (e.t === 'point') cur = false; if (e.t === 'dodge') S.see++; if (e.t === 'boot') S.boot++; }
     m.ev.length = 0; if (![m.ball.x, m.p[0].x, m.p[1].z, m.s[0].x, m.s[1].z].every(Number.isFinite)) throw Error('NaN ' + [a, b, id, use]);
   }
   if (m.state !== 'over') S.stuck++; S.n++;
 }
 // 模擬真人對陰招的反應:看到陷阱會繞、左右顛倒一下子才會反過來推、狂點掙脫、甩搖桿
 function bot(P) {
-  const old = P.human.bind(P), H = P.H, sees = new Map(); let flipAt = 0, wag = 0, wipeAt = 0, blind = false;
+  const old = P.human.bind(P), H = P.H, sees = new Map(); let flipAt = 0, backAt = 0, wag = 0, wipeAt = 0, blind = false, hands = false;
   P.human = () => {
-    const q0 = P.m.p[0]; if (q0.egg > 0) { if (!wipeAt) { wipeAt = P.m.now + .8 + Math.random() * .7; } if (P.m.now > wipeAt) q0.egg = 0; if (!blind) { blind = true; P.H = { react: H.react + .12, err: H.err * 2, pos: H.pos * 1.8, blank: H.blank + .1 }; } } else if (blind) { blind = false; wipeAt = 0; P.H = H; } // 蛋黃擋住視線:一秒左右擦掉,這段時間打得比較亂
-    old(); const { m } = P, p = m.p[0]; if (p.stun > 0 && Math.random() < .12) m.tap(0);
-    if (p.flip > 0) { if (!flipAt) flipAt = m.now + H.react * 1.6; if (m.now > flipAt) p.mx = -p.mx; } else flipAt = 0;
-    if (p.cling > 0 && ++wag % 9 < 5) p.mx = (wag / 9 & 1) ? 1 : -1;
+    const q0 = P.m.p[0]; if (q0.egg > 0) { if (!wipeAt) { wipeAt = P.m.now + 1.2 + Math.random() * .9; } if (P.m.now > wipeAt) q0.egg = 0; hands = P.m.now > wipeAt - .8; if (!blind) { blind = true; P.H = { react: H.react + .12, err: H.err * 2, pos: H.pos * 1.8, blank: H.blank + .1 }; } } else if (blind) { blind = false; wipeAt = 0; hands = false; P.H = H; } // 蛋黃擋住視線:一秒半左右擦掉,這段時間打得比較亂
+    old(); const { m } = P, p = m.p[0]; if (hands) p.mx = p.mz = 0; if (p.stun > 0 && Math.random() < .12) m.tap(0); // hands:擦蛋黃的時候,手離開搖桿
+    if (p.flip > 0) { if (!flipAt && m.ball.last === 1 && Math.abs(p.mx) > .3) flipAt = m.now + H.react * 1.6; if (flipAt && m.now > flipAt) { p.mx = -p.mx; backAt = m.now + H.react; } } else { flipAt = 0; if (m.now < backAt) p.mx = -p.mx; } // 跑錯邊了才會發現顛倒;結束後手還會多反推一下子
+    if (p.cling > 0 && ++wag % 6 < 4) p.mx = (wag / 6 & 1) ? 1 : -1; // 一秒甩五下
     for (const t of m.traps) {
       if (t.team === 0 || t.fly > 0) continue; if (!sees.has(t.uid)) sees.set(t.uid, Math.random() < .65 - H.err); if (!sees.get(t.uid)) continue;
       const dx = t.x - p.x, dz = t.z - p.z, l = Math.hypot(dx, dz), R = Math.min(t.T.r, 2) + .5; if (l > R + 1.2 || dx * p.mx + dz * p.mz <= 0) continue;
@@ -35,7 +36,7 @@ function bot(P) {
     }
   };
 }
-const fresh = () => ({ n: 0, p: 0, w: 0, up: 0, uw: 0, try: 0, hit: 0, see: 0, boot: 0, stuck: 0, on: false }), pc = (a, b) => (b ? a / b * 100 : 0);
+const fresh = () => ({ n: 0, p: 0, w: 0, up: 0, uw: 0, try: 0, hit: 0, see: 0, boot: 0, fine: 0, stuck: 0, on: false }), pc = (a, b) => (b ? a / b * 100 : 0);
 module.exports = { bot };
 // 照遊戲的設定打整場,雙方都使壞
 if (RUN && WHO === 'play') {
@@ -56,5 +57,5 @@ if (RUN && WHO === 'play') {
 if (RUN) {
   const pairs = ids.flatMap(a => ids.filter(b => b !== a).map(b => [a, b])), run = (id, use) => { const S = fresh(); for (let i = 0; i < +N; i++) { const [a, b] = pairs[(i * 7) % 72]; play(a, b, id, use, S); } return S; };
   if (WHO === 'base' || WHO === 'all') { const S = run('hen', -1); console.log(`不使壞:${pc(S.w, S.p).toFixed(1)}%(${S.p} 分)`); }
-  if (WHO !== 'base') for (const id of WHO === 'all' ? ids : WHO.split(',')) console.log(CHARS[id].name.padEnd(4, ' ') + WHICH.map(j => { const S = run(id, j), T = TRICKS[id][j]; return `${j < 2 ? T.name : '兩招都用'} ${pc(S.w, S.p).toFixed(1)}%${j < 2 ? `(每分中 ${(S.hit / S.p).toFixed(2)} 次,中的那分贏 ${pc(S.uw, S.up).toFixed(0)}%)` : ''}${S.stuck ? ' 卡住 ' + S.stuck : ''}`; }).join('|'));
+  if (WHO !== 'base') for (const id of WHO === 'all' ? ids : WHO.split(',')) console.log(CHARS[id].name.padEnd(4, ' ') + WHICH.map(j => { const S = run(id, j), T = TRICKS[id][j]; return `${j < 2 ? T.name : '兩招都用'} ${pc(S.w, S.p).toFixed(1)}%${j < 2 ? `(每分中 ${(S.hit / S.p).toFixed(2)} 次,中的那分贏 ${pc(S.uw, S.up).toFixed(0)}%${MODE === 'human' ? `,中招後照常打回去 ${pc(S.fine, S.hit).toFixed(0)}%` : ''})` : ''}${S.stuck ? ' 卡住 ' + S.stuck : ''}`; }).join('|'));
 }

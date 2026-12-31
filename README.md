@@ -10,7 +10,7 @@
 - 團隊模式(2 打 2):每隊一隻雞打球,另一隻跑到對面的場地搗蛋。你可以選「我來打球」(按紫色按鈕叫隊友使壞)或「我來搗蛋」(用搖桿跑位,自己放陷阱、偷襲)。一個人玩時其他三隻由電腦負責,也可以找朋友一起玩(看下面)。電腦鍵盤用 Q 放陷阱、E 使暗招。
   - 每隻雞兩招:陷阱放在地上,踩到才中;暗招直接對人使。每招有自己的等待時間,越狠等越久。
   - 剛中過招的雞,2.5 秒內不會再中。對方的搗蛋雞靠近時揮拍,可以把牠打飛 4 秒。
-  - 規則和 18 招的數值在 `team.js` 最上面的 `TRICKS`,畫面、按鍵和選單在 `team-ui.js`。1 對 1 的規則在 `engine.js`,不受影響。
+  - 規則和 18 招的數值在 `team.js` 最上面的 `TRICKS`(`t` 是電腦中招幾秒,`h` 是真人中招幾秒;真人掙脫的快慢在下面的 `TAP`、`WAG`、`LIMP`),畫面、按鍵和選單在 `team-ui.js`。1 對 1 的規則在 `engine.js`,不受影響。
 - 跟朋友連線:一個人按「跟朋友對打」,選「開 1 對 1 房間」或「開 2 打 2 房間」,把連結傳給朋友;朋友點開就加入,大家按「準備好了」就開打。不用註冊。
   - 兩支手機直接互傳資料(WebRTC);網路環境不允許直連時,改走免費公用的 MQTT 轉接站(EMQX、HiveMQ),會慢一點。內容都用房號加密。沒有自己的伺服器,轉接站若停止服務,就要在 `net.js` 最上面換一個。
   - 每支手機只裁判飛向自己的球,結果再告訴對方,所以自己的操作不會有延遲。
@@ -25,4 +25,4 @@
 - 美術:Gemini 原圖分類放在 `art_src/`(角色動作表、跑步動作表、殺球動作表、搗蛋動作表、陰招道具、大絕特寫、劇情圖卡、過關圖卡、球場),執行 `python tools/prep.py` 轉成 `assets/`;只換圖卡時用 `python tools/prep.py cards`,只換團隊模式的圖用 `python tools/prep.py team`。
 - 手機防放大:`mobile-guard.js` 要放在 `<body>` 最前面,按住型的按鍵要加 `data-hold`。
 - 配樂:`music.js` 即時合成,沒有音檔。
-- 平衡模擬:`node tools/sim.js`(電腦互打)、`node tools/play.js 普通 .5`(模擬真人打電腦,最後可以加打法:後場、網前、小球、混合)、`node tools/net.js 30 10 .02 10`(兩支手機連線對打,可以設定延遲、抖動和掉包)、`node tools/ult.js all 30`(大招強度:放大招的那一分贏多少;數值在 `engine.js` 最上面的 `OIL`、`AIR`、`SAVES`)、`node tools/team.js all 100`(團隊模式:每一招讓得分率提高多少;`node tools/team.js play hit 54 .5` 模擬整場)、`node tools/team-net.js all 6 80 40 .02`(2 打 2 連線:每支手機的比分是否一致、有沒有卡住,可以設定延遲、抖動和掉包)、`node tools/team-room.js all 5`(2 打 2 房間:斷線、暫停、重新整理、晚到、離開和亂按)
+- 平衡模擬:`node tools/sim.js`(電腦互打)、`node tools/play.js 普通 .5`(模擬真人打電腦,最後可以加打法:後場、網前、小球、混合)、`node tools/net.js 30 10 .02 10`(兩支手機連線對打,可以設定延遲、抖動和掉包)、`node tools/ult.js all 30`(大招強度:放大招的那一分贏多少;數值在 `engine.js` 最上面的 `OIL`、`AIR`、`SAVES`)、`node tools/team.js all 100`(團隊模式:每一招讓得分率提高多少;`node tools/team.js all 60 .5 human 普通` 看真人中招後的影響;`node tools/team.js play hit 54 .5` 模擬整場)、`node tools/team-net.js all 6 80 40 .02`(2 打 2 連線:每支手機的比分是否一致、有沒有卡住,可以設定延遲、抖動和掉包)、`node tools/team-room.js all 5`(2 打 2 房間:斷線、暫停、重新整理、晚到、離開和亂按)
